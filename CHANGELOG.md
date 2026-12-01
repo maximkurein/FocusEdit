@@ -6,6 +6,17 @@
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-01
+
+### Added
+- Mac: diagram blocks linked to source code. A `%% src: E1 PriborTL7/SPI.c:104-109` line (or `path#"text on the line"`, and `%% src-root:` for the folder) gives block E1 a ‹/› badge in the picture; a click on it shows those lines of the file over the diagram, with buttons to open them in FocusEdit (selected, in their own window), in VS Code, Cursor, Xcode or Sublime Text at that line, or to copy `SPI.c:104`. If the lines moved, the text after `#` finds them again and the popover says so. Link Block to Code… (Edit ▸ Diagram, the block's right-click menu, the palette) asks for the file and lines and writes the `%%` line
+- Mac: Edit ▸ Diagram ▸ Compare with Last Commit (⌥⌘D): each flowchart of a file in git is compared with its last commit (or, when the file has no changes since, with the commit before). New blocks and arrows are green with a +, blocks with a new label orange (the old one in the tooltip), removed arrows a dashed red line; a bar over the picture picks another commit, counts the changes, steps through them (‹ Prev / Next ›) and lists what was removed. The lines in the text are marked too, and the picture follows while you type
+- Mac: File ▸ Export Diagram as Claude Whiteboard… (⇧⌘E) saves the flowchart under the cursor as a board, `<file>.board.json`: blocks with their shape, colour, text and group, groups as containers, arrows with their label and sides, at the places they have in the preview. File ▸ Import Claude Whiteboard… turns such a board back into Mermaid: shown first, with "Match to this diagram by label" (keeps the block ids of the diagram it replaces) and "Keep notes as %% board: comments", then saved as a new `.mmd` file or put in place of the diagram under the cursor (⌘Z undoes it)
+- Mac: `--snapshot` takes `--diagram-code ID`, `--compare` and `--board out.json` for checking these from the command line
+
+### Changed
+- Mac: a file that is not UTF-8 (Windows-1251 source code, for example) opens as Windows-1251 and is saved back in it, instead of failing to open
+
 ## [1.9.2] - 2026-11-28
 
 ### Added

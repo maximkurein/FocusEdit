@@ -1,6 +1,6 @@
 [package]
 name = "focusedit"
-version = "1.9.2"
+version = "1.10.0"
 description = "FocusEdit for Windows (experimental)"
 license = "GPL-3.0-only"
 edition = "2021"
