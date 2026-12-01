@@ -21,6 +21,7 @@ enum SelfTest {
         focusUnit()
         vim()
         codeLinks()
+        diagramDiff()
         print(failures == 0 ? "\nAll self-tests passed." : "\n\(failures) self-test(s) FAILED.")
         return failures == 0 ? 0 : 1
     }
@@ -1096,5 +1097,80 @@ enum SelfTest {
         let opened = try? FocusDocument(contentsOf: tmp, ofType: "Plain Text")
         check("C source opens as plain text", opened.map { $0.encoding == .windowsCP1251 ? "cp1251" : "utf8" }, "cp1251")
         try? FileManager.default.removeItem(at: tmp)
+    }
+
+    // MARK: Compare with Last Commit (DiagramDiff)
+
+    private static func diagramDiff() {
+        print("\nDiagram diff")
+        let g = DiagramDiff.graph("""
+            ---
+            title: T
+            ---
+            flowchart LR
+              %% comment
+              A["Start"] -- да --> B{"OK?"}
+              B -->|нет| C(["End"]) & D
+              E --> F --- G
+              A -.-> G
+              H[(DB)]:::warm ==> A
+              subgraph S1["Group one"]
+                C
+              end
+              classDef warm fill:#fd8
+              class D warm
+              style G fill:#cfe
+            """)
+        check("direction", g.direction, "LR")
+        check("nodes", g.order.joined(separator: ","), "A,B,C,D,E,F,G,H")
+        check("labels", g.order.map { g.nodes[$0]! }.joined(separator: "|"), "Start|OK?|End|D|E|F|G|DB")
+        check("edges", g.edges.map { "\($0.from)>\($0.to)" + ($0.label.isEmpty ? "" : ":\($0.label)") }.joined(separator: " "),
+              "A>B:да B>C:нет B>D:нет E>F F>G A>G H>A")
+        check("groups", g.groupOrder.map { "\($0)=\(g.groups[$0]!)" }.joined(separator: ","), "S1=Group one")
+        check("parent", g.parent["C"], nil)
+        check("fills", ["D", "G"].map { g.fills[$0] ?? "-" }.joined(separator: ","), "class:warm,#cfe")
+        check("not a flowchart", String(DiagramDiff.isFlowchart("sequenceDiagram\n  A->>B: hi")), "false")
+        check("ids with dashes", DiagramDiff.graph("flowchart TD\n  my-node --> other_node\n").order.joined(separator: ","),
+              "my-node,other_node")
+        check("label with br and quotes", DiagramDiff.graph("flowchart TD\n  A[\"one<br/>two #quot;x#quot;\"]\n").nodes["A"],
+              "one two \"x\"")
+        check("nested group parent", DiagramDiff.graph("flowchart TD\n subgraph G1[\"a\"]\n X --> Y\n end\n").parent["X"], "G1")
+
+        let old = """
+            flowchart TD
+              R1["чтение 1"] --> D{"DATA = 1?"}
+              D -- да --> E1["эхо"]
+              E1 --> CT["COUNT"]
+              D -- нет --> E0["бит 0"]
+              E0 --> CT
+              X["лишний"]
+            """
+        let new = """
+            flowchart TD
+              R1["чтение 1"] --> D{"DATA P2.3 = 1?"}
+              D -- да --> E1["эхо"]
+              E1 --> W["3 × SKIP"]
+              W --> CT["COUNT"]
+              D -- нет --> E0["бит 0"]
+              E0 -- сдвиг --> CT
+            """
+        let r = DiagramDiff.compare(old: old, new: new)
+        check("added blocks", r.addedNodes.joined(separator: ","), "W")
+        check("removed blocks", r.removedNodes.map { "\($0.id)=\($0.label)" }.joined(separator: ","), "X=лишний")
+        check("relabelled", r.changedNodes.map { "\($0.id) was \($0.was)" }.joined(separator: ","), "D was DATA = 1?")
+        check("added arrows", r.addedEdges.map { "\($0.from)>\($0.to)" }.joined(separator: ","), "E1>W,W>CT")
+        check("removed arrows", r.removedEdges.map { "\($0.from)>\($0.to)" }.joined(separator: ","), "E1>CT")
+        check("arrow label changed", r.changedEdges.map { "\($0.edge.from)>\($0.edge.to) was '\($0.was)'" }.joined(separator: ","),
+              "E0>CT was ''")
+        check("added lines", r.addedLines.map(String.init).joined(separator: ","), "3,4,6")
+        check("changed lines", r.changedLines.map(String.init).joined(separator: ","), "1")
+        check("no change", DiagramDiff.compare(old: old, new: old).isEmpty ? "empty" : "changes", "empty")
+        check("all new", DiagramDiff.compare(old: "", new: "flowchart TD\n A --> B\n").addedNodes.joined(separator: ","), "A,B")
+
+        let md = "# T\n\n```mermaid\nflowchart TD\n A --> B\n```\n\ntext\n\n```mermaid\nsequenceDiagram\n A->>B: x\n```\n"
+        let found = DiagramDiff.diagrams(in: md, kind: .markdown)
+        check("diagrams in markdown", found.map { $0.source.components(separatedBy: "\n")[0] }.joined(separator: ","),
+              "flowchart TD,sequenceDiagram")
+        check("diagram file", DiagramDiff.diagrams(in: "flowchart LR\n A\n", kind: .mermaid).count.description, "1")
     }
 }

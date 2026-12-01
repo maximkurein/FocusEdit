@@ -37,6 +37,9 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
             } else if message.name == "diagramCodeAction" {
                 guard let m = message.body as? [String: Any] else { return }
                 owner?.onDiagramCodeAction?(m)
+            } else if message.name == "diagramCompare" {
+                guard let m = message.body as? [String: Any] else { return }
+                owner?.onDiagramCompareAction?(m)
             } else if message.name == "openBoard" {
                 guard let m = message.body as? [String: Any], let source = m["source"] as? String else { return }
                 Board.open(mermaid: source)
@@ -86,6 +89,21 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
             completionHandler: nil)
     }
 
+    /// Compare with Last Commit: what changed in each flowchart (nil turns it off).
+    func compareDiagrams(_ payload: [String: Any]?) {
+        var json = "null"
+        if let payload, let data = try? JSONSerialization.data(withJSONObject: payload),
+           let text = String(data: data, encoding: .utf8) { json = text }
+        lastCompare = json
+        guard ready else { return }
+        webView?.evaluateJavaScript(
+            "try { window.__feDiagrams && window.__feDiagrams.compare(\(json)); } catch (e) {}",
+            completionHandler: nil)
+    }
+
+    /// The last compare sent, sent again after the page reloads (theme change).
+    private var lastCompare = "null"
+
     private let copyBridge = CopyBridge()
     private var webView: WKWebView?
 
@@ -134,6 +152,8 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
     var onDiagramCode: ((String, String) -> Void)?
     /// A button of the code popover (`action`, `file`, `line`, `count`, `editor`, `text`).
     var onDiagramCodeAction: (([String: Any]) -> Void)?
+    /// The compare bar: `{action: rev, rev}` or `{action: off}`.
+    var onDiagramCompareAction: (([String: Any]) -> Void)?
     private var lastRatio = 0.0
     /// Where the reader is (0 top, 1 bottom), as last read or set.
     var currentRatio: Double { lastRatio }
@@ -163,6 +183,7 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
         config.userContentController.add(copyBridge, name: "diagramNodeAction")
         config.userContentController.add(copyBridge, name: "diagramCode")
         config.userContentController.add(copyBridge, name: "diagramCodeAction")
+        config.userContentController.add(copyBridge, name: "diagramCompare")
         // Mermaid and the figure script: ```mermaid blocks are drawn as pictures (Diagrams).
         Diagrams.install(in: config.userContentController)
         let web = WKWebView(frame: .zero, configuration: config)
@@ -302,6 +323,10 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
         installCopy()
         webView.evaluateJavaScript(Diagrams.configureScript(loadedColors), completionHandler: nil)
         inject(latest) // anything typed while the page was loading
+        if lastCompare != "null" {
+            webView.evaluateJavaScript("try { window.__feDiagrams && window.__feDiagrams.compare(\(lastCompare)); } catch (e) {}",
+                                       completionHandler: nil)
+        }
         if let ratio = pendingRatio {
             pendingRatio = nil
             scroll(toRatio: ratio)

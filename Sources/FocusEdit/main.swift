@@ -387,6 +387,9 @@ enum MenuBuilder {
         dgMenu.addItem(item("Show Diagram List", #selector(MainSplitViewController.showDiagramList(_:)), ""))
         dgMenu.addItem(item("Open in Excalidraw", #selector(EditorViewController.openDiagramInExcalidraw(_:)), ""))
         dgMenu.addItem(item("Link Block to Code…", #selector(EditorViewController.linkDiagramBlockToCode(_:)), ""))
+        let compare = item("Compare with Last Commit", #selector(EditorViewController.toggleDiagramCompare(_:)), "d")
+        compare.keyEquivalentModifierMask = [.command, .option]
+        dgMenu.addItem(compare)
         dgMenu.addItem(.separator())
         dgSub("Block Shape", #selector(EditorViewController.setDiagramBlockShape(_:)),
               MermaidEdit.Shape.allCases.map(\.title))

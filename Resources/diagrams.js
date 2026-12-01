@@ -26,6 +26,10 @@
 //   ‹/› badge (only inside the app); a click on it asks the app for the lines
 //   (`diagramCode {source, id}`), which answers with `showCode(payload)`: a popover with
 //   the code and Open in FocusEdit / Open in <editor> / Copy (`diagramCodeAction`).
+// - Compare with Last Commit: `compare(payload)` from the app colours new blocks and
+//   arrows green, relabelled ones orange, draws removed arrows dashed red, and puts a bar
+//   over each figure (commit picker, counts, removed blocks, ‹ Prev / Next ›, ×), which
+//   answers through `diagramCompare {action: rev|off}`.
 // - `freeze()` swaps every figure for a plain SVG picture, for HTML export and printing.
 // - Drawings are cached by source and colours, so typing elsewhere does not redraw
 //   them and the page does not flicker. A diagram being edited keeps its last good
@@ -331,6 +335,178 @@
     layout(fig);
     markCurrent(fig);
     decorate(fig);
+    applyCompare(fig);
+  }
+
+  // MARK: Compare with Last Commit
+
+  var compareState = null;   // { rev, title, commits, bySource: {source: diff} }
+  function sourceKey(s) { return (s || '').replace(/\s+$/, ''); }
+
+  function compare(payload) {
+    compareState = null;
+    if (payload && payload.figures) {
+      compareState = { rev: payload.rev, title: payload.title, commits: payload.commits || [], bySource: {} };
+      payload.figures.forEach(function (f) { compareState.bySource[sourceKey(f.source)] = f; });
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('.fe-diagram'), applyCompare);
+    return payload && payload.figures ? payload.figures.length : 0;
+  }
+
+  function sendCompare(msg) {
+    try { window.webkit.messageHandlers.diagramCompare.postMessage(msg); }
+    catch (e) { window.__feLastCompare = msg; }
+  }
+
+  function edgeEls(svg, from, to) {
+    var prefix = 'L_' + from + '_' + to + '_';
+    return Array.prototype.filter.call(svg.querySelectorAll('path.flowchart-link, path[data-id]'), function (p) {
+      var id = p.getAttribute('data-id') || (p.id || '').replace(/^fe-mermaid-\d+-/, '');
+      return id.indexOf(prefix) === 0 && /^\d+$/.test(id.slice(prefix.length));
+    });
+  }
+
+  function nodeEl(svg, id) {
+    var found = null;
+    Array.prototype.forEach.call(svg.querySelectorAll('g.node'), function (el) { if (!found && blockId(el) === id) found = el; });
+    return found;
+  }
+
+  /// Centre of a block in the SVG's own coordinates.
+  function centre(svg, el) {
+    var r = el.getBoundingClientRect();
+    var m = svg.getScreenCTM();
+    if (!m) return null;
+    var p = svg.createSVGPoint();
+    p.x = r.left + r.width / 2; p.y = r.top + r.height / 2;
+    return p.matrixTransform(m.inverse());
+  }
+
+  function applyCompare(fig) {
+    var svg = fig.querySelector('.fe-canvas svg');
+    var bar = fig.querySelector('.fe-compare');
+    if (bar) bar.remove();
+    fig.classList.remove('fe-comparing');
+    if (svg) {
+      Array.prototype.forEach.call(svg.querySelectorAll('.fe-diff-added, .fe-diff-changed, .fe-diff-flash'), function (el) {
+        el.classList.remove('fe-diff-added', 'fe-diff-changed', 'fe-diff-flash');
+      });
+      Array.prototype.forEach.call(svg.querySelectorAll('.fe-diff-ghost, .fe-diff-was, .fe-diff-plus'), function (el) { el.remove(); });
+    }
+    var d = compareState && compareState.bySource[sourceKey(fig.__source)];
+    if (!d || !svg) return;
+    fig.classList.add('fe-comparing');
+    var ns = 'http://www.w3.org/2000/svg';
+    (d.added || []).forEach(function (id) {
+      var el = nodeEl(svg, id);
+      if (!el) return;
+      el.classList.add('fe-diff-added');
+      var box;
+      try { box = el.getBBox(); } catch (e) { return; }
+      var t = document.createElementNS(ns, 'text');
+      t.setAttribute('class', 'fe-diff-plus');
+      t.setAttribute('x', box.x + box.width + 4); t.setAttribute('y', box.y + 4);
+      t.textContent = '+';
+      el.appendChild(t);
+    });
+    (d.changed || []).forEach(function (c) {
+      var el = nodeEl(svg, c.id);
+      if (!el) return;
+      el.classList.add('fe-diff-changed');
+      var title = document.createElementNS(ns, 'title');
+      title.setAttribute('class', 'fe-diff-was');
+      title.textContent = 'was: ' + c.was;
+      el.appendChild(title);
+    });
+    (d.edgesAdded || []).forEach(function (e) {
+      edgeEls(svg, e[0], e[1]).forEach(function (p) { p.classList.add('fe-diff-added'); });
+    });
+    (d.edgesChanged || []).forEach(function (e) {
+      edgeEls(svg, e[0], e[1]).forEach(function (p) { p.classList.add('fe-diff-changed'); });
+    });
+    // A removed arrow between blocks that are still there: a dashed red line where it was.
+    (d.edgesRemoved || []).forEach(function (e) {
+      var a = nodeEl(svg, e[0]), b = nodeEl(svg, e[1]);
+      if (!a || !b) return;
+      var p = centre(svg, a), q = centre(svg, b);
+      if (!p || !q) return;
+      var line = document.createElementNS(ns, 'line');
+      line.setAttribute('class', 'fe-diff-ghost');
+      line.setAttribute('x1', p.x); line.setAttribute('y1', p.y);
+      line.setAttribute('x2', q.x); line.setAttribute('y2', q.y);
+      var title = document.createElementNS(ns, 'title');
+      title.textContent = 'removed: ' + e[0] + ' → ' + e[1] + (e[2] ? ' (' + e[2] + ')' : '');
+      line.appendChild(title);
+      svg.insertBefore(line, svg.firstChild ? svg.firstChild.nextSibling : null);
+    });
+
+    bar = document.createElement('div');
+    bar.className = 'fe-compare';
+    var label = document.createElement('b');
+    label.textContent = 'Compared with';
+    bar.appendChild(label);
+    var pick = document.createElement('select');
+    pick.title = 'Another commit of this file';
+    (compareState.commits.length ? compareState.commits : [{ rev: compareState.rev, title: compareState.title }]).forEach(function (c) {
+      var o = document.createElement('option');
+      o.value = c.rev; o.textContent = c.title;
+      if (c.rev === compareState.rev) o.selected = true;
+      pick.appendChild(o);
+    });
+    pick.addEventListener('change', function () { sendCompare({ action: 'rev', rev: pick.value }); });
+    bar.appendChild(pick);
+    function chip(cls, text) {
+      if (!text) return;
+      var c = document.createElement('span');
+      c.className = 'fe-chip ' + cls;
+      c.textContent = text;
+      bar.appendChild(c);
+    }
+    function count(n, one, many) { return n ? n + ' ' + (n === 1 ? one : many) : ''; }
+    var plus = [count((d.added || []).length, 'block', 'blocks'), count((d.edgesAdded || []).length, 'arrow', 'arrows')].filter(Boolean);
+    var minus = [count((d.removed || []).length, 'block', 'blocks'), count((d.edgesRemoved || []).length, 'arrow', 'arrows')].filter(Boolean);
+    var tilde = [count((d.changed || []).length, 'label', 'labels'), count((d.edgesChanged || []).length, 'arrow label', 'arrow labels')].filter(Boolean);
+    chip('fe-chip-add', plus.length ? '+' + plus.join(', +') : '');
+    chip('fe-chip-del', minus.length ? '−' + minus.join(', −') : '');
+    chip('fe-chip-chg', tilde.length ? '~' + tilde.join(', ~') + ' changed' : '');
+    if (!plus.length && !minus.length && !tilde.length) chip('fe-chip-none', 'No changes in this diagram');
+    var spacer = document.createElement('span');
+    spacer.className = 'fe-compare-space';
+    bar.appendChild(spacer);
+    var marked = Array.prototype.slice.call(svg.querySelectorAll('g.node.fe-diff-added, g.node.fe-diff-changed'));
+    var at = -1;
+    function go(step) {
+      if (!marked.length) return;
+      at = (at + step + marked.length) % marked.length;
+      marked.forEach(function (m) { m.classList.remove('fe-diff-flash'); });
+      var el = marked[at];
+      el.classList.add('fe-diff-flash');
+      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+      var msg = { source: fig.__source, id: blockId(el), label: '' };
+      try { window.webkit.messageHandlers.diagramNode.postMessage(msg); } catch (e) {}
+    }
+    [['‹ Prev', -1], ['Next ›', 1]].forEach(function (b) {
+      var btn = document.createElement('button');
+      btn.textContent = b[0];
+      btn.disabled = !marked.length;
+      btn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); go(b[1]); });
+      bar.appendChild(btn);
+    });
+    var off = document.createElement('button');
+    off.textContent = '×';
+    off.title = 'Stop comparing (⌥⌘D)';
+    off.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); sendCompare({ action: 'off' }); });
+    bar.appendChild(off);
+    var gone = (d.removed || []).map(function (r) { return r.id + (r.label && r.label !== r.id ? ' «' + r.label + '»' : ''); })
+      .concat((d.edgesRemoved || []).filter(function (e) { return !nodeEl(svg, e[0]) || !nodeEl(svg, e[1]); })
+        .map(function (e) { return e[0] + ' → ' + e[1]; }));
+    if (gone.length) {
+      var list = document.createElement('div');
+      list.className = 'fe-compare-gone';
+      list.textContent = 'Removed: ' + gone.join(' · ');
+      bar.appendChild(list);
+    }
+    fig.insertBefore(bar, fig.firstChild);
   }
 
   // MARK: Code links (`%% src: ID path:lines`)
@@ -923,6 +1099,22 @@
       '.fe-diagram g.node.fe-link-target > :is(rect,polygon,circle,ellipse,path){stroke:#3399d9!important;stroke-width:3px!important}',
       '.fe-menu hr{border:0;border-top:1px solid rgba(127,127,127,.3);margin:4px 0}',
       '.fe-diagram g.node.fe-current > :is(rect,polygon,circle,ellipse,path){stroke:#f59e0b!important;stroke-width:3px!important}',
+      '.fe-compare{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:7px 10px;border-radius:8px;',
+      '  font:12px/1.3 -apple-system,system-ui,sans-serif;text-align:left;border:1px solid rgba(127,127,127,.3);background:rgba(127,127,127,.07)}',
+      '.fe-compare select,.fe-compare button{font:12px -apple-system,system-ui,sans-serif;padding:3px 8px;border-radius:6px;',
+      '  border:1px solid rgba(127,127,127,.4);background:rgba(127,127,127,.08);color:inherit;cursor:pointer;max-width:340px}',
+      '.fe-compare button:disabled{opacity:.4;cursor:default}',
+      '.fe-compare-space{flex:1}',
+      '.fe-chip{font-weight:600}',
+      '.fe-chip-add{color:#2e9b55}.fe-chip-del{color:#d0473e}.fe-chip-chg{color:#d98a00}.fe-chip-none{opacity:.6;font-weight:400}',
+      '.fe-compare-gone{flex-basis:100%;color:#d0473e}',
+      '.fe-diagram g.node.fe-diff-added > :is(rect,polygon,circle,ellipse,path){stroke:#2e9b55!important;stroke-width:3px!important;fill:rgba(46,155,85,.22)!important}',
+      '.fe-diagram g.node.fe-diff-changed > :is(rect,polygon,circle,ellipse,path){stroke:#e08a00!important;stroke-width:3px!important;fill:rgba(240,150,0,.22)!important}',
+      '.fe-diagram path.fe-diff-added{stroke:#2e9b55!important;stroke-width:2.5px!important}',
+      '.fe-diagram path.fe-diff-changed{stroke:#e08a00!important;stroke-width:2.5px!important}',
+      '.fe-diagram .fe-diff-ghost{stroke:#d0473e;stroke-width:2;stroke-dasharray:6 5;opacity:.75}',
+      '.fe-diagram .fe-diff-plus{fill:#2e9b55!important;font:700 16px -apple-system,system-ui,sans-serif!important}',
+      '.fe-diagram g.node.fe-diff-flash > :is(rect,polygon,circle,ellipse,path){stroke-width:6px!important}',
       '.fe-diagram .fe-badge rect{fill:#3399d9!important;stroke:none!important}',
       '.fe-diagram .fe-badge text{fill:#fff!important;stroke:none!important;font:600 9px ui-monospace,Menlo,monospace!important}',
       '.fe-diagram g.node.fe-code-open > :is(rect,polygon,circle,ellipse,path){stroke:#3399d9!important;stroke-width:3px!important}',
@@ -1225,6 +1417,8 @@
 
     /// The code of a linked block (the app's answer to `diagramCode`); false if it is stale.
     showCode: showCode,
+    /// Compare with Last Commit: `{rev, title, commits, figures: [{source, added, …}]}`, or null.
+    compare: compare,
     closeCode: closeCode,
     /// For tests: the block ids with a code link in a diagram's text.
     linkedIds: function (source) { return Object.keys(linkedIds(source)).sort(); },

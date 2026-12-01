@@ -128,6 +128,14 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         preview.onDiagramCodeAction = { [weak self] message in
             self?.editor.diagramCodeAction(message)
         }
+        preview.onDiagramCompareAction = { [weak self] message in
+            self?.editor.diagramCompareAction(message)
+        }
+        editor.onDiagramCompareChanged = { [weak self] in
+            guard let self else { return }
+            if self.editor.diagramCompare != nil, self.viewMode == .edit { self.setView(.split) }
+            self.sendDiagramCompare()
+        }
         outline.onShowProperties = { [weak self] in self?.updateDiagramProperties() }
         outline.onProperty = { [weak self] action, tag in
             let item = NSMenuItem()
@@ -159,6 +167,30 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         if !previewItem.isCollapsed {
             preview.update(markdown: editor.previewMarkdown, colors: editor.previewColors)
         }
+        if editor.diagramCompare != nil { scheduleDiagramCompare() }
+    }
+
+    // MARK: Compare with Last Commit
+
+    private static var compareWork: [ObjectIdentifier: DispatchWorkItem] = [:]
+
+    /// While typing, compare again a moment after the last key.
+    private func scheduleDiagramCompare() {
+        let key = ObjectIdentifier(self)
+        Self.compareWork[key]?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.sendDiagramCompare() }
+        Self.compareWork[key] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
+    /// What changed in each flowchart, to the preview (and marks in the text).
+    func sendDiagramCompare() {
+        guard editor.diagramCompare != nil else {
+            editor.clearCompareMarks()
+            preview.compareDiagrams(nil)
+            return
+        }
+        preview.compareDiagrams(editor.diagramComparePayload())
     }
 
     /// Editor actions (Modus, Format, theme…) keep working when the library or

@@ -30,6 +30,10 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
     private(set) var vimEnabled = Preferences.vimMode
 
     private(set) weak var document: FocusDocument?
+    /// Compare with Last Commit: the version the diagrams are compared with (nil = off).
+    var diagramCompare: DiagramCompareState?
+    /// Compare with Last Commit was turned on, off, or to another commit.
+    var onDiagramCompareChanged: (() -> Void)?
     /// The file this window is editing, used to remember how it was last shown.
     var filePath: String? { document?.fileURL?.standardizedFileURL.path }
     /// Save As gives the document a path; the split view stores the current look under it.

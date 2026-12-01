@@ -141,6 +141,9 @@ extension EditorViewController {
             return Board.isAvailable && currentDiagramRange != nil
         case #selector(linkDiagramBlockToCode(_:)):
             return cursorDiagramBlock != nil
+        case #selector(toggleDiagramCompare(_:)):
+            item.state = diagramCompare != nil ? .on : .off
+            return diagramsAllowed && (diagramCompare != nil || document?.fileURL != nil)
         case #selector(insertDiagramElement(_:)):
             return currentDiagramSource.map(MermaidEdit.canInsertElements) ?? false
         case #selector(setDiagramDirection(_:)):

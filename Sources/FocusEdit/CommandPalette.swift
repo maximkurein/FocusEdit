@@ -382,6 +382,8 @@ extension MainSplitViewController {
                                     keywords: "mermaid draw board sketch hand drawn"))
                 list.append(command("Diagram: Link Block to Code…", "linkDiagramBlockToCode:",
                                     keywords: "mermaid source file line src code"))
+                list.append(command("Diagram: Compare with Last Commit", "toggleDiagramCompare:",
+                                    keywords: "mermaid git diff changes history version"))
             }
             if editor.currentDiagramRange != nil {
                 for (i, t) in ["Block", "Arrow", "Group"].enumerated() {
