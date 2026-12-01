@@ -1134,6 +1134,11 @@ enum SelfTest {
         check("board: colour of grey", Whiteboard.color(ofFill: "#f3f4f6"), "white")
         check("board: class fill", Whiteboard.color(ofFill: "class:warm"), nil)
         check("board: mermaid id", Whiteboard.mermaidID("3 step-x"), "n3_step_x")
+        // A file with CRLF line endings (Windows) gives the same board.
+        let crlf = Whiteboard.board(source: source.replacingOccurrences(of: "\n", with: "\r\n"), title: "readSPIbit")
+        check("board: CRLF same as LF", Whiteboard.data(crlf).map { String(decoding: $0, as: UTF8.self) },
+              Whiteboard.data(board).map { String(decoding: $0, as: UTF8.self) })
+        check("board: CRLF is a flowchart", String(DiagramDiff.isFlowchart("flowchart TD\r\n  A --> B\r\n")), "true")
 
         // Round trip: the board back to Mermaid has the same blocks, arrows and groups.
         let data = Whiteboard.data(board) ?? Data()

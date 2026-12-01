@@ -97,6 +97,17 @@ private extension NSToolbarItem {
 final class DocumentWindowController: NSWindowController, NSToolbarDelegate,
                                       NSWindowDelegate, NSMenuDelegate {
 
+    /// With the window itself first responder (after a toolbar click, or in Preview with
+    /// nothing focused) the split view and the editor are not in the responder chain:
+    /// offer them, so their menu commands (Diagram, Export…) stay enabled.
+    override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
+        if let split = contentViewController as? MainSplitViewController {
+            if split.responds(to: action) { return split }
+            if split.editor.responds(to: action) { return split.editor }
+        }
+        return super.supplementalTarget(forAction: action, sender: sender)
+    }
+
     convenience init(split: MainSplitViewController) {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),

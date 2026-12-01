@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-01
+
+### Fixed
+- Mac: File ▸ Export Diagram as Claude Whiteboard… (and the Diagram commands) were greyed out when the window itself had the focus — after a click on the toolbar, or in Preview with nothing selected. The window now passes them on to the editor. Export is always enabled and says why when the document has no flowchart
+- Mac: in a file with Windows line endings (CRLF) the board export took a plain row layout instead of the preview's, and Compare with Last Commit did not mark the picture; both now match the drawn diagram
+- The Windows version of the 1.10 diagram features (code links, Compare with Last Commit, Claude Whiteboard) is planned for 1.10.2
+
 ## [1.10.0] - 2026-12-01
 
 ### Added

@@ -341,7 +341,8 @@
   // MARK: Compare with Last Commit
 
   var compareState = null;   // { rev, title, commits, bySource: {source: diff} }
-  function sourceKey(s) { return (s || '').replace(/\s+$/, ''); }
+  /// A diagram's text as a key: line endings as \n (a CRLF file), no trailing space.
+  function sourceKey(s) { return (s || '').replace(/\r\n?/g, '\n').replace(/\s+$/, ''); }
 
   function compare(payload) {
     compareState = null;

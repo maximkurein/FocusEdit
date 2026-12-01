@@ -140,7 +140,8 @@ extension EditorViewController {
         case #selector(openDiagramInExcalidraw(_:)):
             return Board.isAvailable && currentDiagramRange != nil
         case #selector(exportDiagramAsWhiteboard(_:)):
-            return diagramsAllowed && whiteboardSource != nil
+            // Always on: without a flowchart the command says why.
+            return true
         case #selector(importWhiteboard(_:)):
             return true
         case #selector(linkDiagramBlockToCode(_:)):
