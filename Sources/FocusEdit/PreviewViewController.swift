@@ -37,6 +37,10 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
             } else if message.name == "diagramCodeAction" {
                 guard let m = message.body as? [String: Any] else { return }
                 owner?.onDiagramCodeAction?(m)
+            } else if message.name == "diagramCommand" {
+                guard let m = message.body as? [String: Any], let source = m["source"] as? String,
+                      let action = m["action"] as? String else { return }
+                owner?.onDiagramCommand?(action, source, m["id"] as? String ?? "")
             } else if message.name == "diagramCompare" {
                 guard let m = message.body as? [String: Any] else { return }
                 owner?.onDiagramCompareAction?(m)
@@ -166,6 +170,8 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
     var onDiagramCodeAction: (([String: Any]) -> Void)?
     /// The compare bar: `{action: rev, rev}` or `{action: off}`.
     var onDiagramCompareAction: (([String: Any]) -> Void)?
+    /// A button over a flowchart: `compare`, `code`, `export` or `import` (action, source, block id).
+    var onDiagramCommand: ((String, String, String) -> Void)?
     private var lastRatio = 0.0
     /// Where the reader is (0 top, 1 bottom), as last read or set.
     var currentRatio: Double { lastRatio }
@@ -196,6 +202,7 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
         config.userContentController.add(copyBridge, name: "diagramCode")
         config.userContentController.add(copyBridge, name: "diagramCodeAction")
         config.userContentController.add(copyBridge, name: "diagramCompare")
+        config.userContentController.add(copyBridge, name: "diagramCommand")
         // Mermaid and the figure script: ```mermaid blocks are drawn as pictures (Diagrams).
         Diagrams.install(in: config.userContentController)
         let web = WKWebView(frame: .zero, configuration: config)

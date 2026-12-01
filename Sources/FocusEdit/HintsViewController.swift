@@ -128,6 +128,7 @@ final class HintsViewController: NSViewController {
                 ("Open in Excalidraw", "Edit ▸ Diagram: the diagram as a hand-drawn board to move by mouse; .excalidraw, PNG, SVG"),
                 ("%% src: ID file.c:104-109", "Links a block to code: a ‹/› badge; a click shows the lines, opens them here or in your editor"),
                 ("Link to Code…", "Right-click a block or Edit ▸ Diagram: choose the file and lines, the %% src: line is written for you"),
+                ("Buttons over a flowchart", "Compare · Code (the block clicked last) · To Board · From Board — show when the mouse is over the picture"),
                 ("⌥⌘D", "Compare with Last Commit: new blocks green, renamed orange, removed arrows dashed red; ‹ Prev / Next › go through them"),
                 ("⇧⌘E", "Export the flowchart as a Claude Whiteboard board (.board.json, places from the preview); File ▸ Import Claude Whiteboard… brings a board back as Mermaid"),
             ]))

@@ -15,6 +15,12 @@ import AppKit
 /// Parsing and finding the lines are pure functions, tested in `--selftest`.
 enum CodeLinks {
 
+    /// `text` (with \n) given the line endings of `original`: \r\n when it has them.
+    static func sameLineEndings(_ text: String, as original: String) -> String {
+        guard original.contains("\r\n") else { return text }
+        return text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n")
+    }
+
     struct Link: Equatable {
         var id: String
         var path: String

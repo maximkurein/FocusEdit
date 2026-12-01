@@ -6,12 +6,20 @@
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-01
+
+### Added
+- Mac: buttons over each flowchart in the preview — Compare, Code, To Board, From Board — so the diagram commands are one click away instead of in Edit ▸ Diagram and File. They show while the mouse is over the picture, while the cursor is in that diagram and while comparing. Code links the block clicked last (it says so when none is); To Board exports that diagram; From Board imports a board in place of it
+
+### Fixed
+- Mac: Link to Code, Replace Diagram and the code popover now work in Markdown files with Windows line endings (CRLF), which keep their CRLF
+
 ## [1.10.1] - 2026-12-01
 
 ### Fixed
 - Mac: File ▸ Export Diagram as Claude Whiteboard… (and the Diagram commands) were greyed out when the window itself had the focus — after a click on the toolbar, or in Preview with nothing selected. The window now passes them on to the editor. Export is always enabled and says why when the document has no flowchart
 - Mac: in a file with Windows line endings (CRLF) the board export took a plain row layout instead of the preview's, and Compare with Last Commit did not mark the picture; both now match the drawn diagram
-- The Windows version of the 1.10 diagram features (code links, Compare with Last Commit, Claude Whiteboard) is planned for 1.10.2
+- The Windows version of the 1.10 diagram features (code links, Compare with Last Commit, Claude Whiteboard) is planned for a later 1.10.x release
 
 ## [1.10.0] - 2026-12-01
 

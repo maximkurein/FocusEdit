@@ -186,7 +186,11 @@ extension EditorViewController {
         let all = textView.string as NSString
         if documentKind == .mermaid { return NSRange(location: 0, length: all.length) }
         let found = all.range(of: source)
-        return found.location == NSNotFound ? nil : found
+        if found.location != NSNotFound { return found }
+        // The preview's text has \n; a file with Windows line endings has \r\n.
+        let crlf = all.range(of: source.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\n", with: "\r\n"))
+        return crlf.location == NSNotFound ? nil : crlf
     }
 
     /// A block clicked in the preview: put the cursor on the line that defines it.

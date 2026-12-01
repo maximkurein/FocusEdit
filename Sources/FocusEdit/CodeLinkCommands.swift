@@ -185,7 +185,9 @@ extension EditorViewController {
     func writeCodeLink(source: String, id: String, target: String) {
         guard let diagram = range(ofDiagram: source) else { NSSound.beep(); return }
         let text = (textView.string as NSString).substring(with: diagram)
-        guard let changed = CodeLinks.settingLink(text, id: id, target: target) else { NSSound.beep(); return }
+        let lf = text.replacingOccurrences(of: "\r\n", with: "\n")
+        guard let edited = CodeLinks.settingLink(lf, id: id, target: target) else { NSSound.beep(); return }
+        let changed = CodeLinks.sameLineEndings(edited, as: text)
         guard textView.shouldChangeText(in: diagram, replacementString: changed) else { return }
         textView.textStorage?.replaceCharacters(in: diagram, with: changed)
         textView.didChangeText()

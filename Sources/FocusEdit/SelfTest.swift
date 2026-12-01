@@ -1138,6 +1138,9 @@ enum SelfTest {
         let crlf = Whiteboard.board(source: source.replacingOccurrences(of: "\n", with: "\r\n"), title: "readSPIbit")
         check("board: CRLF same as LF", Whiteboard.data(crlf).map { String(decoding: $0, as: UTF8.self) },
               Whiteboard.data(board).map { String(decoding: $0, as: UTF8.self) })
+        check("line endings: CRLF kept", CodeLinks.sameLineEndings("a\nb\n", as: "x\r\ny"), "a\r\nb\r\n")
+        check("line endings: LF kept", CodeLinks.sameLineEndings("a\nb\n", as: "x\ny"), "a\nb\n")
+        check("line endings: no doubling", CodeLinks.sameLineEndings("a\r\nb", as: "x\r\ny"), "a\r\nb")
         check("board: CRLF is a flowchart", String(DiagramDiff.isFlowchart("flowchart TD\r\n  A --> B\r\n")), "true")
 
         // Round trip: the board back to Mermaid has the same blocks, arrows and groups.

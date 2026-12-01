@@ -230,7 +230,7 @@
   /// The Mermaid id and label of the block under `target`, if it is one.
   function nodeAt(target, fig) {
     var el = target && target.closest ? target.closest('g.node, g.cluster, [data-id], g[id]') : null;
-    var svg = fig.querySelector('svg');
+    var svg = fig.querySelector('.fe-canvas svg') || fig.querySelector('svg');
     while (el && svg && svg.contains(el) && el !== svg) {
       var id = el.getAttribute('id') || '';
       var m = /-flowchart-(.+)-\d+$/.exec(id);
@@ -247,20 +247,6 @@
     var text = target && target.closest ? target.closest('text') : null;
     var label = text ? (text.textContent || '').replace(/\s+/g, ' ').trim() : '';
     return label ? { id: '', label: label } : null;
-  }
-
-  function isFlowchart(source) {
-    var lines = (source || '').split('\n'), i = 0;
-    if (/^---\s*$/.test(lines[0] || '')) {
-      for (i = 1; i < lines.length && !/^---\s*$/.test(lines[i]); i++) {}
-      i++;
-    }
-    for (; i < lines.length; i++) {
-      var t = lines[i].trim();
-      if (!t || t.indexOf('%%') === 0) continue;
-      return /^(flowchart|graph)\b/.test(t);
-    }
-    return false;
   }
 
   /// A text field over the block; Enter (or clicking away) sends the new label to the
@@ -395,6 +381,8 @@
       Array.prototype.forEach.call(svg.querySelectorAll('.fe-diff-ghost, .fe-diff-was, .fe-diff-plus'), function (el) { el.remove(); });
     }
     var d = compareState && compareState.bySource[sourceKey(fig.__source)];
+    var cmp = fig.querySelector('.fe-dtools [data-cmd="compare"]');
+    if (cmp) cmp.classList.toggle('fe-on', !!compareState);
     if (!d || !svg) return;
     fig.classList.add('fe-comparing');
     var ns = 'http://www.w3.org/2000/svg';
@@ -752,6 +740,65 @@
     Array.prototype.forEach.call(document.querySelectorAll('.fe-diagram'), markCurrent);
   }
 
+  // MARK: Diagram commands over a flowchart (Compare, Code, Board)
+
+  function commandBridge() {
+    return !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.diagramCommand);
+  }
+
+  /// Is `source` a flowchart (first line after front matter and comments)?
+  function isFlowchart(source) {
+    var lines = (source || '').replace(/\r\n?/g, '\n').split('\n'), i = 0;
+    if ((lines[0] || '').trim() === '---') {
+      for (i = 1; i < lines.length && lines[i].trim() !== '---'; i++) {}
+      i++;
+    }
+    for (; i < lines.length; i++) {
+      var t = lines[i].trim();
+      if (!t || t.indexOf('%%') === 0) continue;
+      return /^(flowchart|graph)\b/.test(t);
+    }
+    return false;
+  }
+
+  var ICONS = {
+    compare: '<path d="M3 8a5 5 0 1 0 1.5-3.6M3 2v3h3"/><path d="M8 5v3l2 1.5"/>',
+    code: '<path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4M9 3 7 13"/>',
+    export: '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M8 10V5.5M6 7.5l2-2 2 2"/>',
+    import: '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M8 5.5V10M6 8l2 2 2-2"/>'
+  };
+
+  /// The command buttons of a flowchart, when the app takes them (not on Windows yet).
+  function diagramToolsHTML(source) {
+    if (!commandBridge() || !isFlowchart(source)) return '';
+    function b(cmd, text, title) {
+      return '<button data-cmd="' + cmd + '" title="' + title + '"><svg viewBox="0 0 16 16">' + ICONS[cmd] +
+        '</svg><span>' + text + '</span></button>';
+    }
+    return '<div class="fe-dtools">' +
+      b('compare', 'Compare', 'Compare with Last Commit (⌥⌘D)') +
+      b('code', 'Code', 'Link the selected block to code — click a block first') +
+      '<i></i>' +
+      b('export', 'To Board', 'Export as Claude Whiteboard (⇧⌘E)') +
+      b('import', 'From Board', 'Import a Claude Whiteboard board in place of this diagram') +
+      '</div>';
+  }
+
+  /// The block a command acts on: the last one clicked in the figure, else the cursor's.
+  function pickedBlock(fig) {
+    if (fig.__picked) return fig.__picked;
+    if (current && sourceKey(current.source) === sourceKey(fig.__source)) return current.id;
+    return '';
+  }
+
+  function diagramCommand(cmd, fig) {
+    var id = pickedBlock(fig);
+    if (cmd === 'code' && !id) { copied(fig, 'Click a block first, then Code'); return; }
+    try {
+      window.webkit.messageHandlers.diagramCommand.postMessage({ action: cmd, source: fig.__source, id: id });
+    } catch (e) { window.__feLastCommand = { action: cmd, source: fig.__source, id: id }; }
+  }
+
   // MARK: Figures in the page
 
   function makeFigure(pre, index, source, key) {
@@ -768,6 +815,7 @@
         '<button data-act="full" title="Open full size (double-click)">⤢</button>' +
         '<button data-act="copy" title="Copy as PNG, SVG or code (right-click)">⧉</button>' +
       '</div>' +
+      diagramToolsHTML(source) +
       '<div class="fe-frame"><div class="fe-canvas"></div></div>';
     pre.parentNode.replaceChild(fig, pre);
     return fig;
@@ -1121,6 +1169,19 @@
       '  border:1px solid rgba(127,127,127,.35);border-radius:6px;cursor:pointer;color:inherit;',
       '  background:color-mix(in srgb, Canvas 85%, transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}',
       '.fe-tools button:hover{background:rgba(127,127,127,.22)}',
+      '.fe-dtools{position:absolute;top:6px;left:6px;display:flex;flex-wrap:wrap;gap:2px;padding:2px;opacity:0;transition:opacity .15s;z-index:2;',
+      '  border:1px solid rgba(127,127,127,.35);border-radius:8px;color:var(--fe-fg,CanvasText);',
+      '  background:color-mix(in srgb, var(--fe-bg,Canvas) 88%, transparent);box-shadow:0 1px 4px rgba(0,0,0,.18);',
+      '  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}',
+      '.fe-diagram:hover .fe-dtools,.fe-diagram:has(.fe-current) .fe-dtools,.fe-diagram.fe-comparing .fe-dtools{opacity:1}',
+      '.fe-diagram.fe-comparing .fe-dtools{position:static;display:inline-flex;margin:0 0 6px}',
+      '.fe-diagram.fe-empty .fe-dtools{display:none}',
+      '.fe-dtools button{display:flex;align-items:center;gap:4px;font:12px/1 -apple-system,system-ui,sans-serif;height:24px;',
+      '  padding:0 8px;border:0;border-radius:6px;cursor:pointer;color:inherit;background:transparent}',
+      '.fe-dtools button:hover{background:rgba(127,127,127,.22)}',
+      '.fe-dtools button.fe-on{background:rgba(51,153,217,.22);color:#3399d9}',
+      '.fe-dtools svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}',
+      '.fe-dtools i{width:1px;margin:4px 2px;background:rgba(127,127,127,.4)}',
       '.fe-overlay{position:fixed;inset:0;z-index:1000;background:var(--fe-bg,Canvas);overflow:hidden;cursor:grab}',
       '.fe-overlay.fe-dragging,.fe-frame.fe-dragging{cursor:grabbing!important}',
       '.fe-overlay-stage{position:absolute;inset:0}',
@@ -1185,6 +1246,14 @@
     document.documentElement.appendChild(style);
 
     document.addEventListener('click', function (e) {
+      var c = e.target && e.target.closest && e.target.closest('.fe-dtools button');
+      if (!c) return;
+      e.preventDefault();
+      e.stopPropagation();
+      diagramCommand(c.getAttribute('data-cmd'), figureOf(c));
+    }, true);
+
+    document.addEventListener('click', function (e) {
       var b = e.target && e.target.closest && e.target.closest('.fe-tools button');
       if (!b) return;
       e.preventDefault();
@@ -1196,13 +1265,14 @@
     var press = null;
     document.addEventListener('mousedown', function (e) { press = { x: e.clientX, y: e.clientY }; }, true);
     document.addEventListener('click', function (e) {
-      if (e.detail > 1 || overlay || (e.target.closest && e.target.closest('.fe-tools, .fe-menu'))) return;
+      if (e.detail > 1 || overlay || (e.target.closest && e.target.closest('.fe-tools, .fe-dtools, .fe-menu'))) return;
       if (press && Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) > 4) return;
       var fig = figureOf(e.target);
       if (!fig || !fig.__drawing) return;
       var node = nodeAt(e.target, fig);
       if (!node) return;
       var msg = { source: fig.__source, id: node.id, label: node.label };
+      if (node.id) fig.__picked = node.id;
       try { window.webkit.messageHandlers.diagramNode.postMessage(msg); }
       catch (err) { window.__feLastNode = msg; }
       if (node.id && codeBridge() && linkedIds(fig.__source)[node.id]) {
@@ -1257,11 +1327,11 @@
 
     document.addEventListener('dblclick', function (e) {
       if (overlay) {
-        if (!(e.target.closest && e.target.closest('.fe-tools'))) fitFull();
+        if (!(e.target.closest && e.target.closest('.fe-tools, .fe-dtools'))) fitFull();
         return;
       }
       var fig = figureOf(e.target);
-      if (!fig || (e.target.closest && e.target.closest('.fe-tools, .fe-rename'))) return;
+      if (!fig || (e.target.closest && e.target.closest('.fe-tools, .fe-dtools, .fe-rename'))) return;
       e.preventDefault();
       var sel = window.getSelection();
       if (sel) sel.removeAllRanges();
@@ -1309,7 +1379,7 @@
     // (`diagramConnect`). A drag that starts outside the blocks pans as before.
     var link = null;
     document.addEventListener('mousedown', function (e) {
-      if (e.button !== 0 || overlay || renaming || (e.target.closest && e.target.closest('.fe-tools, .fe-menu'))) return;
+      if (e.button !== 0 || overlay || renaming || (e.target.closest && e.target.closest('.fe-tools, .fe-dtools, .fe-menu'))) return;
       var fig = figureOf(e.target);
       if (!fig || !fig.__drawing || !isFlowchart(fig.__source)) return;
       var el = e.target.closest && e.target.closest('g.node');
@@ -1361,7 +1431,7 @@
     // Drag to pan: the full size view, or a zoomed figure inside its frame.
     var drag = null;
     document.addEventListener('mousedown', function (e) {
-      if (e.button !== 0 || (e.target.closest && e.target.closest('.fe-tools, .fe-menu'))) return;
+      if (e.button !== 0 || (e.target.closest && e.target.closest('.fe-tools, .fe-dtools, .fe-menu'))) return;
       if (overlay) {
         drag = { el: overlay.el, x: e.clientX, y: e.clientY, ox: overlay.x, oy: overlay.y };
       } else {

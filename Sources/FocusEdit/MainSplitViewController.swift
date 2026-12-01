@@ -128,6 +128,9 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         preview.onDiagramCodeAction = { [weak self] message in
             self?.editor.diagramCodeAction(message)
         }
+        preview.onDiagramCommand = { [weak self] action, source, id in
+            self?.editor.diagramCommand(action, source: source, id: id)
+        }
         preview.onDiagramCompareAction = { [weak self] message in
             self?.editor.diagramCompareAction(message)
         }
