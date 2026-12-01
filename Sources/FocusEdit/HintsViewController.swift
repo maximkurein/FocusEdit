@@ -126,6 +126,8 @@ final class HintsViewController: NSViewController {
                 ("Outline ▸ Diagrams", "Block · Arrow · Group add to the diagram after the cursor's line; Template ▾"),
                 ("Edit ▸ Diagram", "Templates, direction, hand-drawn look, ELK layout, diagram theme"),
                 ("Open in Excalidraw", "Edit ▸ Diagram: the diagram as a hand-drawn board to move by mouse; .excalidraw, PNG, SVG"),
+                ("%% src: ID file.c:104-109", "Links a block to code: a ‹/› badge; a click shows the lines, opens them here or in your editor"),
+                ("Link to Code…", "Right-click a block or Edit ▸ Diagram: choose the file and lines, the %% src: line is written for you"),
             ]))
         case .plain:
             break

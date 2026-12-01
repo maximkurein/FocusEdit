@@ -20,6 +20,7 @@ enum SelfTest {
         newFile()
         focusUnit()
         vim()
+        codeLinks()
         print(failures == 0 ? "\nAll self-tests passed." : "\n\(failures) self-test(s) FAILED.")
         return failures == 0 ? 0 : 1
     }
@@ -1011,5 +1012,89 @@ enum SelfTest {
         check("Esc dismisses suggestion", tv.ghostSuffix, "")
         tv.insertTab(nil)
         check("Tab without suggestion inserts tab", tv.string, "Mark\t")
+    }
+
+    // MARK: Code links in diagrams (%% src:)
+
+    private static func codeLinks() {
+        print("\nCode links")
+        let diagram = """
+            flowchart TD
+              %% src-root: ../fw
+              D{"DATA?"} -- да --> E1["эхо P2.5 = 0"]
+              %% src: E1 PriborTL7/SPI.c:104-109
+              D -- нет --> E0["бит 0"]
+              %% src: E0 PriborTL7/SPI.c:110#"DATA_CKP << 1"
+              %% src: CT SPI.c#"COUNT_TAKT++"
+              %% src: BAD
+            """
+        let parsed = CodeLinks.parse(diagram)
+        check("src-root", parsed.root, "../fw")
+        check("linked ids", CodeLinks.linkedIDs(diagram).joined(separator: ","), "CT,E0,E1")
+        check("range", parsed.links["E1"].map { "\($0.path) \($0.from ?? 0)-\($0.to ?? 0)" }, "PriborTL7/SPI.c 104-109")
+        check("line and anchor", parsed.links["E0"].map { "\($0.from ?? 0)-\($0.to ?? 0) \($0.anchor ?? "")" }, "110-110 DATA_CKP << 1")
+        check("anchor only", parsed.links["CT"].map { "\($0.from.map(String.init) ?? "-") \($0.anchor ?? "")" }, "- COUNT_TAKT++")
+        check("target text", parsed.links["E0"]?.target, "PriborTL7/SPI.c:110#\"DATA_CKP << 1\"")
+        check("target range", parsed.links["E1"]?.target, "PriborTL7/SPI.c:104-109")
+        check("reversed range", CodeLinks.parseTarget("a.c:9-3", id: "X").map { "\($0.from!)-\($0.to!)" }, "9-9")
+
+        let doc = URL(fileURLWithPath: "/w/repo/docs/flow.md")
+        check("resolve with root", CodeLinks.resolve(parsed.links["E1"]!, root: "../fw", documentURL: doc)?.path,
+              "/w/repo/fw/PriborTL7/SPI.c")
+        check("resolve from document", CodeLinks.resolve(parsed.links["E1"]!, root: nil, documentURL: doc)?.path,
+              "/w/repo/docs/PriborTL7/SPI.c")
+        check("resolve untitled", CodeLinks.resolve(parsed.links["E1"]!, root: nil, documentURL: nil)?.path, nil)
+        check("relative path", CodeLinks.relativePath(of: URL(fileURLWithPath: "/w/repo/fw/a/b.c"), root: "../fw",
+                                                      documentURL: doc), "a/b.c")
+        check("outside path", CodeLinks.relativePath(of: URL(fileURLWithPath: "/etc/x.c"), root: nil, documentURL: doc),
+              "/etc/x.c")
+        check("lines 104-109", { let l = CodeLinks.parseLines(" 104 – 109 "); return "\(l.from ?? 0)-\(l.to ?? 0)" }(), "104-109")
+        check("lines empty", CodeLinks.parseLines("").from.map(String.init), nil)
+
+        let code = (1...20).map { $0 == 14 ? "  x = DATA_CKP << 1;" : ($0 == 18 ? "COUNT_TAKT++;" : "line \($0)") }
+            .joined(separator: "\r\n") + "\r\n"
+        func show(_ s: CodeLinks.Snippet?) -> String? {
+            s.map { s in
+                "\(s.from)-\(s.to) [" + s.lines.map { ($0.linked ? "*" : "") + "\($0.number)" }.joined(separator: " ") + "]"
+                    + (s.movedFrom.map { " moved \($0)" } ?? "") + (s.anchorMissing ? " missing" : "")
+            }
+        }
+        let link = { (t: String) in CodeLinks.parseTarget(t, id: "X")! }
+        check("snippet range", show(CodeLinks.snippet(link("a.c:3-5"), in: code)), "3-5 [2 *3 *4 *5 6]")
+        check("snippet first line", show(CodeLinks.snippet(link("a.c:1"), in: code)), "1-1 [*1 2]")
+        check("snippet clamps end", show(CodeLinks.snippet(link("a.c:19-40"), in: code)), "19-20 [18 *19 *20]")
+        check("snippet past end", show(CodeLinks.snippet(link("a.c:21"), in: code)), nil)
+        check("snippet CRLF text", CodeLinks.snippet(link("a.c:14"), in: code)?.lines[1].text, "  x = DATA_CKP << 1;")
+        check("anchor in place", show(CodeLinks.snippet(link("a.c:14#\"DATA_CKP\""), in: code)), "14-14 [13 *14 15]")
+        check("anchor moved", show(CodeLinks.snippet(link("a.c:11-12#\"DATA_CKP\""), in: code)), "14-15 [13 *14 *15 16] moved 11")
+        check("anchor missing", show(CodeLinks.snippet(link("a.c:5#\"nowhere\""), in: code)), "5-5 [4 *5 6] missing")
+        check("anchor only", show(CodeLinks.snippet(link("a.c#\"COUNT_TAKT\""), in: code)), "18-20 [17 *18 *19 *20]")
+        check("anchor only not found", show(CodeLinks.snippet(link("a.c#\"nowhere\""), in: code)), nil)
+
+        let cp = Data([0xC1, 0xE8, 0xF2, 0x0D, 0x0A])   // "Бит\r\n" in Windows-1251
+        let decoded = CodeLinks.decode(cp)
+        check("cp1251 decode", decoded.text, "Бит\r\n")
+        check("cp1251 name", CodeLinks.encodingName(decoded.encoding), "cp1251")
+        check("utf8 decode", CodeLinks.encodingName(CodeLinks.decode(Data("Бит".utf8)).encoding), "UTF-8")
+
+        let flow = "flowchart TD\n  A[\"a\"] --> B[\"b\"]\n  B --> C\n"
+        check("link inserted after block", CodeLinks.settingLink(flow, id: "B", target: "x.c:3"),
+              "flowchart TD\n  A[\"a\"] --> B[\"b\"]\n  %% src: B x.c:3\n  B --> C\n")
+        let linked = CodeLinks.settingLink(flow, id: "B", target: "x.c:3")!
+        check("link replaced", CodeLinks.settingLink(linked, id: "B", target: "y.c:9-10"),
+              "flowchart TD\n  A[\"a\"] --> B[\"b\"]\n  %% src: B y.c:9-10\n  B --> C\n")
+        check("link for unknown block", CodeLinks.settingLink(flow, id: "Z", target: "x.c"), nil)
+
+        // The document keeps a Windows-1251 file's encoding.
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("fe-selftest-cp1251.c")
+        try? cp.write(to: tmp)
+        let doc1251 = FocusDocument()
+        try? doc1251.read(from: cp, ofType: "Plain Text")
+        check("document reads cp1251", doc1251.encoding == .windowsCP1251 ? "cp1251" : "utf8", "cp1251")
+        check("document writes cp1251", (try? doc1251.data(ofType: "Plain Text")).map { $0 == cp ? "same bytes" : "changed" },
+              "same bytes")
+        let opened = try? FocusDocument(contentsOf: tmp, ofType: "Plain Text")
+        check("C source opens as plain text", opened.map { $0.encoding == .windowsCP1251 ? "cp1251" : "utf8" }, "cp1251")
+        try? FileManager.default.removeItem(at: tmp)
     }
 }

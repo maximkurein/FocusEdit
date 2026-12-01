@@ -139,6 +139,8 @@ extension EditorViewController {
             return diagramsAllowed
         case #selector(openDiagramInExcalidraw(_:)):
             return Board.isAvailable && currentDiagramRange != nil
+        case #selector(linkDiagramBlockToCode(_:)):
+            return cursorDiagramBlock != nil
         case #selector(insertDiagramElement(_:)):
             return currentDiagramSource.map(MermaidEdit.canInsertElements) ?? false
         case #selector(setDiagramDirection(_:)):
@@ -172,7 +174,7 @@ extension EditorViewController {
     // MARK: From the picture back to the text
 
     /// Where `source` (a diagram as the preview drew it) is in the document.
-    private func range(ofDiagram source: String) -> NSRange? {
+    func range(ofDiagram source: String) -> NSRange? {
         let all = textView.string as NSString
         if documentKind == .mermaid { return NSRange(location: 0, length: all.length) }
         let found = all.range(of: source)
@@ -231,7 +233,7 @@ extension EditorViewController {
         replaceText(in: d.range, with: changed)
     }
 
-    /// The block menu in the picture: `next`, `duplicate` or `delete`.
+    /// The block menu in the picture: `next`, `duplicate`, `delete` or `link` (Link to Code…).
     func diagramNodeAction(source: String, id: String, action: String) {
         guard let d = diagramText(source) else { NSSound.beep(); return }
         let range = d.range, text = d.text
@@ -247,6 +249,8 @@ extension EditorViewController {
         case "delete":
             guard let changed = MermaidEdit.deleting(text, id: id) else { NSSound.beep(); return }
             replaceText(in: range, with: changed)
+        case "link":
+            linkDiagramNode(source: text, id: id)
         default:
             break
         }

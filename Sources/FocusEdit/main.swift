@@ -386,6 +386,7 @@ enum MenuBuilder {
         dgSub("Insert", #selector(EditorViewController.insertDiagramElement(_:)), ["Block", "Arrow", "Group"])
         dgMenu.addItem(item("Show Diagram List", #selector(MainSplitViewController.showDiagramList(_:)), ""))
         dgMenu.addItem(item("Open in Excalidraw", #selector(EditorViewController.openDiagramInExcalidraw(_:)), ""))
+        dgMenu.addItem(item("Link Block to Code…", #selector(EditorViewController.linkDiagramBlockToCode(_:)), ""))
         dgMenu.addItem(.separator())
         dgSub("Block Shape", #selector(EditorViewController.setDiagramBlockShape(_:)),
               MermaidEdit.Shape.allCases.map(\.title))

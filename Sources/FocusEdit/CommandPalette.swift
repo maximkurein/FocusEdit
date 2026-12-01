@@ -380,6 +380,8 @@ extension MainSplitViewController {
             if editor.currentDiagramRange != nil {
                 list.append(command("Diagram: Open in Excalidraw", "openDiagramInExcalidraw:",
                                     keywords: "mermaid draw board sketch hand drawn"))
+                list.append(command("Diagram: Link Block to Code…", "linkDiagramBlockToCode:",
+                                    keywords: "mermaid source file line src code"))
             }
             if editor.currentDiagramRange != nil {
                 for (i, t) in ["Block", "Arrow", "Group"].enumerated() {

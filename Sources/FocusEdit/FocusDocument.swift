@@ -65,7 +65,26 @@ final class FocusDocument: NSDocument {
     override func data(ofType typeName: String) throws -> Data {
         if let editor { content = editor.textView.string }
         if typeName == Self.rtfType { return try RTFMarkdown.rtf(fromMarkdown: content) }
+        if encoding != .utf8 {
+            // A file read as Windows-1251 (firmware sources) is written back in it.
+            guard let data = content.data(using: encoding, allowLossyConversion: false) else {
+                throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteInapplicableStringEncodingError, userInfo: [
+                    NSLocalizedDescriptionKey: "The text has characters that \(CodeLinks.encodingName(encoding)) can’t hold.",
+                    NSLocalizedRecoverySuggestionErrorKey: "This file was opened as \(CodeLinks.encodingName(encoding)) and is saved in it. Remove those characters to save it.",
+                ])
+            }
+            return data
+        }
         return Data(content.utf8)
+    }
+
+    /// How the file was read: UTF-8, or Windows-1251 when it is not valid UTF-8 (C
+    /// sources of the firmware); saving keeps it.
+    private(set) var encoding: String.Encoding = .utf8
+
+    /// Puts the cursor on a 1-based line (a diagram's code link opened here).
+    func reveal(line: Int, lineCount: Int = 1) {
+        editor?.revealLine(line, count: lineCount)
     }
 
     override func read(from data: Data, ofType typeName: String) throws {
@@ -74,7 +93,9 @@ final class FocusDocument: NSDocument {
             content = imported.markdown
             lostFormatting = imported.lostFormatting
         } else {
-            content = String(decoding: data, as: UTF8.self)
+            let decoded = CodeLinks.decode(data)
+            content = decoded.text
+            encoding = decoded.encoding == .windowsCP1251 ? .windowsCP1251 : .utf8
             lostFormatting = []
         }
         editor?.loadContent(content, fileExtension: fileURL?.pathExtension ?? "txt")

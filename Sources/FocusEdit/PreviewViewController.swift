@@ -6,7 +6,7 @@ import WebKit
 /// scroll position stays where it is.
 final class PreviewViewController: NSViewController, WKNavigationDelegate {
 
-    /// Forwards `copyCode`, `diagramView`, `copyDiagram`, `diagramNode`, `diagramError` and `diagramRename` so the web view does not retain this controller.
+    /// Forwards `copyCode`, `diagramView`, `copyDiagram`, the `diagram…` messages and `openBoard` so the web view does not retain this controller.
     private final class CopyBridge: NSObject, WKScriptMessageHandler {
         weak var owner: PreviewViewController?
         func userContentController(_ userContentController: WKUserContentController,
@@ -30,6 +30,13 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
                 guard let m = message.body as? [String: Any], let source = m["source"] as? String,
                       let id = m["id"] as? String, let action = m["action"] as? String else { return }
                 owner?.onDiagramNodeAction?(source, id, action)
+            } else if message.name == "diagramCode" {
+                guard let m = message.body as? [String: Any], let source = m["source"] as? String,
+                      let id = m["id"] as? String else { return }
+                owner?.onDiagramCode?(source, id)
+            } else if message.name == "diagramCodeAction" {
+                guard let m = message.body as? [String: Any] else { return }
+                owner?.onDiagramCodeAction?(m)
             } else if message.name == "openBoard" {
                 guard let m = message.body as? [String: Any], let source = m["source"] as? String else { return }
                 Board.open(mermaid: source)
@@ -67,6 +74,15 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
               let json = String(data: data, encoding: .utf8) else { return }
         webView?.evaluateJavaScript(
             "try { window.__feDiagrams && window.__feDiagrams.highlight.apply(null, \(json)); } catch (e) {}",
+            completionHandler: nil)
+    }
+
+    /// The code of a linked block, shown over the picture (`CodeLinks`, `diagramCodePayload`).
+    func showDiagramCode(_ payload: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8) else { return }
+        webView?.evaluateJavaScript(
+            "try { window.__feDiagrams && window.__feDiagrams.showCode(\(json)); } catch (e) {}",
             completionHandler: nil)
     }
 
@@ -114,6 +130,10 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
     var onDiagramConnect: ((String, String, String) -> Void)?
     /// The block menu in the picture: source, id, `next` / `duplicate` / `delete`.
     var onDiagramNodeAction: ((String, String, String) -> Void)?
+    /// A click on a block with a code link: source, id.
+    var onDiagramCode: ((String, String) -> Void)?
+    /// A button of the code popover (`action`, `file`, `line`, `count`, `editor`, `text`).
+    var onDiagramCodeAction: (([String: Any]) -> Void)?
     private var lastRatio = 0.0
     /// Where the reader is (0 top, 1 bottom), as last read or set.
     var currentRatio: Double { lastRatio }
@@ -141,6 +161,8 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
         config.userContentController.add(copyBridge, name: "openBoard")
         config.userContentController.add(copyBridge, name: "diagramConnect")
         config.userContentController.add(copyBridge, name: "diagramNodeAction")
+        config.userContentController.add(copyBridge, name: "diagramCode")
+        config.userContentController.add(copyBridge, name: "diagramCodeAction")
         // Mermaid and the figure script: ```mermaid blocks are drawn as pictures (Diagrams).
         Diagrams.install(in: config.userContentController)
         let web = WKWebView(frame: .zero, configuration: config)

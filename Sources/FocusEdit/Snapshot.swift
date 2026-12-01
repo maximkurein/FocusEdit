@@ -13,7 +13,9 @@ enum Snapshot {
 
     static func schedule(to path: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { typeDemo() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+        // `--diagram-code ID` clicks a block in the preview first: give it time to draw.
+        let wait = CommandLine.arguments.contains("--diagram-code") ? 4.0 : 2.4
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             capturePreview {
                 render(to: path)
                 if let savedGoal { Preferences.wordGoal = savedGoal }
@@ -69,6 +71,21 @@ enum Snapshot {
         // `--view split|preview`: the preview beside the text, or alone.
         if let i = args.firstIndex(of: "--view"), i + 1 < args.count {
             split.setView(args[i + 1] == "preview" ? .preview : args[i + 1] == "split" ? .split : .edit)
+            // `--diagram-code ID`: a click on block ID of the first diagram (its code popover).
+            if let j = args.firstIndex(of: "--diagram-code"), j + 1 < args.count,
+               let web = split.preview.view as? WKWebView,
+               let data = try? JSONSerialization.data(withJSONObject: [args[j + 1]]),
+               let json = String(data: data, encoding: .utf8) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                    web.evaluateJavaScript("""
+                        (function (id) {
+                          var el = Array.prototype.find.call(document.querySelectorAll('.fe-diagram g.node'),
+                            function (n) { return new RegExp('-flowchart-' + id + '-\\\\d+$').test(n.id); });
+                          if (el) el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+                        }).apply(null, \(json));
+                        """, completionHandler: nil)
+                }
+            }
             return
         }
         // `--vim`: show the coach after a couple of Normal-mode commands instead of typing.

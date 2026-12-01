@@ -22,6 +22,10 @@
 //   right-click menu of a block also renames, adds a next block, duplicates or deletes
 //   it (`diagramNodeAction`). The app makes each change in the text.
 // - `highlight(source, id)` outlines the block on the editor's cursor line (in Split).
+// - Code links: a `%% src: ID path:lines` comment in the diagram marks block ID with a
+//   ‹/› badge (only inside the app); a click on it asks the app for the lines
+//   (`diagramCode {source, id}`), which answers with `showCode(payload)`: a popover with
+//   the code and Open in FocusEdit / Open in <editor> / Copy (`diagramCodeAction`).
 // - `freeze()` swaps every figure for a plain SVG picture, for HTML export and printing.
 // - Drawings are cached by source and colours, so typing elsewhere does not redraw
 //   them and the page does not flicker. A diagram being edited keeps its last good
@@ -228,7 +232,10 @@
       var m = /-flowchart-(.+)-\d+$/.exec(id);
       var nodeId = m ? m[1] : (el.getAttribute('data-id') || (el.classList.contains('cluster') ? id.replace(/^fe-mermaid-\d+-/, '') : ''));
       if (nodeId && !/^L_/.test(nodeId) && !/^i\d+$/.test(nodeId)) {
-        return { id: nodeId, label: (el.textContent || '').replace(/\s+/g, ' ').trim() };
+        var badge = el.querySelector('.fe-badge');
+        var text = (el.textContent || '');
+        if (badge && text.slice(-badge.textContent.length) === badge.textContent) text = text.slice(0, -badge.textContent.length);
+        return { id: nodeId, label: text.replace(/\s+/g, ' ').trim() };
       }
       el = el.parentElement ? el.parentElement.closest('g.node, g.cluster, [data-id], g[id]') : null;
     }
@@ -323,6 +330,186 @@
     fig.classList.toggle('fe-stale', !!stale);
     layout(fig);
     markCurrent(fig);
+    decorate(fig);
+  }
+
+  // MARK: Code links (`%% src: ID path:lines`)
+
+  function codeBridge() {
+    return !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.diagramCode);
+  }
+
+  /// Block ids that have a `%% src:` line in the diagram's text.
+  function linkedIds(source) {
+    var ids = {};
+    (source || '').split('\n').forEach(function (line) {
+      var m = /^\s*%%\s*src:\s*(\S+)\s+\S/.exec(line);
+      if (m) ids[m[1]] = true;
+    });
+    return ids;
+  }
+
+  /// A ‹/› badge on every linked block of the picture.
+  function decorate(fig) {
+    var svg = fig.querySelector('.fe-canvas svg');
+    if (!svg) return;
+    Array.prototype.forEach.call(svg.querySelectorAll('.fe-badge'), function (b) { b.remove(); });
+    if (!codeBridge()) return;
+    var ids = linkedIds(fig.__source);
+    var ns = 'http://www.w3.org/2000/svg';
+    Array.prototype.forEach.call(svg.querySelectorAll('g.node'), function (el) {
+      var id = blockId(el);
+      el.classList.toggle('fe-has-code', !!ids[id]);
+      if (!ids[id]) return;
+      var box;
+      try { box = el.getBBox(); } catch (e) { return; }
+      var g = document.createElementNS(ns, 'g');
+      g.setAttribute('class', 'fe-badge');
+      g.setAttribute('transform', 'translate(' + (box.x + box.width - 16) + ',' + (box.y - 7) + ')');
+      var r = document.createElementNS(ns, 'rect');
+      r.setAttribute('width', '22'); r.setAttribute('height', '14'); r.setAttribute('rx', '4');
+      var t = document.createElementNS(ns, 'text');
+      t.setAttribute('x', '11'); t.setAttribute('y', '10.5'); t.setAttribute('text-anchor', 'middle');
+      t.textContent = '</>';
+      g.appendChild(r); g.appendChild(t);
+      el.appendChild(g);
+    });
+  }
+
+  var codePop = null;      // { el, node, fig }
+  var codeAsk = null;      // { fig, id, el } waiting for the app's answer
+
+  function closeCode() {
+    if (!codePop) return;
+    if (codePop.node) codePop.node.classList.remove('fe-code-open');
+    codePop.el.remove();
+    codePop = null;
+    tellApp(false);
+  }
+
+  function sendCodeAction(msg) {
+    try { window.webkit.messageHandlers.diagramCodeAction.postMessage(msg); }
+    catch (e) { window.__feLastCodeAction = msg; }
+  }
+
+  function showCode(p) {
+    closeCode();
+    var ask = codeAsk;
+    codeAsk = null;
+    if (!p || (ask && ask.id !== p.id)) return false;
+    var node = ask && ask.el && ask.el.isConnected ? ask.el : null;
+    var box = document.createElement('div');
+    box.className = 'fe-code';
+    var head = document.createElement('div');
+    head.className = 'fe-code-head';
+    var name = document.createElement('b');
+    name.textContent = p.path || p.id;
+    head.appendChild(name);
+    var info = document.createElement('span');
+    if (p.from) info.textContent = (p.from === p.to ? 'line ' + p.from : 'lines ' + p.from + '–' + p.to) +
+      (p.encoding ? ' · ' + p.encoding : '');
+    head.appendChild(info);
+    var close = document.createElement('button');
+    close.className = 'fe-code-close';
+    close.textContent = '×';
+    close.title = 'Close (Esc)';
+    close.addEventListener('click', function (e) { e.preventDefault(); closeCode(); });
+    head.appendChild(close);
+    box.appendChild(head);
+    if (p.error) {
+      var err = document.createElement('div');
+      err.className = 'fe-code-note fe-code-error';
+      err.textContent = p.error;
+      box.appendChild(err);
+    }
+    if (p.movedFrom) {
+      var moved = document.createElement('div');
+      moved.className = 'fe-code-note';
+      moved.textContent = 'The link says line ' + p.movedFrom + '; its text is now on line ' + p.from + '.';
+      box.appendChild(moved);
+    }
+    if (p.anchorMissing) {
+      var miss = document.createElement('div');
+      miss.className = 'fe-code-note fe-code-error';
+      miss.textContent = '“' + p.anchorMissing + '” is not on these lines: the code may have changed.';
+      box.appendChild(miss);
+    }
+    if (p.lines && p.lines.length) {
+      var code = document.createElement('div');
+      code.className = 'fe-code-lines';
+      p.lines.forEach(function (l) {
+        var row = document.createElement('div');
+        row.className = 'fe-code-line' + (l.hl ? ' fe-code-hl' : '');
+        var n = document.createElement('i');
+        n.textContent = l.n;
+        var t = document.createElement('span');
+        t.textContent = l.t.replace(/\t/g, '    ') || ' ';
+        row.appendChild(n); row.appendChild(t);
+        code.appendChild(row);
+      });
+      box.appendChild(code);
+    }
+    var foot = document.createElement('div');
+    foot.className = 'fe-code-foot';
+    function button(title, fn, main) {
+      var b = document.createElement('button');
+      b.textContent = title;
+      if (main) b.className = 'fe-code-main';
+      b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); fn(b); });
+      foot.appendChild(b);
+      return b;
+    }
+    var line = p.from || 1, count = p.from ? (p.to - p.from + 1) : 1;
+    if (p.file) {
+      button('Open in FocusEdit', function () {
+        sendCodeAction({ action: 'focusedit', file: p.file, line: line, count: count });
+        closeCode();
+      }, true);
+      var editors = p.editors || [];
+      var chosen = p.editor;
+      var titleOf = function (id) {
+        for (var i = 0; i < editors.length; i++) if (editors[i].id === id) return editors[i].title;
+        return 'Editor';
+      };
+      var ext = button('Open in ' + titleOf(chosen), function () {
+        sendCodeAction({ action: 'external', file: p.file, line: line, count: count, editor: chosen });
+        closeCode();
+      });
+      if (editors.length > 1) {
+        var pick = document.createElement('select');
+        pick.title = 'Editor for “Open in…”';
+        editors.forEach(function (e) {
+          var o = document.createElement('option');
+          o.value = e.id; o.textContent = e.title;
+          if (e.id === chosen) o.selected = true;
+          pick.appendChild(o);
+        });
+        pick.addEventListener('change', function () { chosen = pick.value; ext.textContent = 'Open in ' + titleOf(chosen); });
+        foot.appendChild(pick);
+      }
+    }
+    if (p.copy) {
+      button('Copy “' + p.copy + '”', function (b) {
+        sendCodeAction({ action: 'copy', text: p.copy });
+        b.textContent = 'Copied';
+      });
+    }
+    box.appendChild(foot);
+    document.documentElement.appendChild(box);
+    // Under the block, or above it when there is no room below; inside the window.
+    var x = 16, y = 16;
+    if (node) {
+      var r = node.getBoundingClientRect();
+      x = r.left + r.width / 2 - box.offsetWidth / 2;
+      y = r.bottom + 8;
+      if (y + box.offsetHeight > window.innerHeight - 8 && r.top - box.offsetHeight - 8 > 8) y = r.top - box.offsetHeight - 8;
+      node.classList.add('fe-code-open');
+    }
+    box.style.left = Math.max(8, Math.min(x, window.innerWidth - box.offsetWidth - 8)) + 'px';
+    box.style.top = Math.max(8, Math.min(y, window.innerHeight - box.offsetHeight - 8)) + 'px';
+    codePop = { el: box, node: node, fig: ask && ask.fig };
+    tellApp(true);
+    return true;
   }
 
   /// The block on the editor's cursor line, outlined in its picture (`highlight`).
@@ -736,6 +923,25 @@
       '.fe-diagram g.node.fe-link-target > :is(rect,polygon,circle,ellipse,path){stroke:#3399d9!important;stroke-width:3px!important}',
       '.fe-menu hr{border:0;border-top:1px solid rgba(127,127,127,.3);margin:4px 0}',
       '.fe-diagram g.node.fe-current > :is(rect,polygon,circle,ellipse,path){stroke:#f59e0b!important;stroke-width:3px!important}',
+      '.fe-diagram .fe-badge rect{fill:#3399d9!important;stroke:none!important}',
+      '.fe-diagram .fe-badge text{fill:#fff!important;stroke:none!important;font:600 9px ui-monospace,Menlo,monospace!important}',
+      '.fe-diagram g.node.fe-code-open > :is(rect,polygon,circle,ellipse,path){stroke:#3399d9!important;stroke-width:3px!important}',
+      '.fe-code{position:fixed;z-index:1050;width:min(620px,calc(100vw - 16px));box-sizing:border-box;border-radius:10px;overflow:hidden;',
+      '  font:13px/1.3 -apple-system,system-ui,sans-serif;color:var(--fe-fg,CanvasText);background:var(--fe-bg,Canvas);',
+      '  border:1px solid rgba(127,127,127,.4);box-shadow:0 12px 36px rgba(0,0,0,.28);cursor:auto}',
+      '.fe-code-head{display:flex;gap:8px;align-items:baseline;padding:8px 10px 8px 12px;border-bottom:1px solid rgba(127,127,127,.25)}',
+      '.fe-code-head span{opacity:.6;flex:1}',
+      '.fe-code-close{border:0;background:none;color:inherit;font-size:16px;cursor:pointer;opacity:.6}',
+      '.fe-code-note{padding:6px 12px;font-size:12px;background:rgba(245,158,11,.14)}',
+      '.fe-code-error{background:rgba(208,71,62,.12);color:#d0473e}',
+      '.fe-code-lines{font:12px/1.55 ui-monospace,Menlo,monospace;padding:6px 0;max-height:280px;overflow:auto;background:rgba(127,127,127,.06)}',
+      '.fe-code-line{display:flex;white-space:pre;padding-right:12px}',
+      '.fe-code-line i{flex:none;width:44px;padding-right:10px;text-align:right;font-style:normal;opacity:.45}',
+      '.fe-code-hl{background:rgba(245,158,11,.16)}',
+      '.fe-code-foot{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border-top:1px solid rgba(127,127,127,.25)}',
+      '.fe-code-foot button,.fe-code-foot select{font:12px -apple-system,system-ui,sans-serif;padding:4px 10px;border-radius:6px;',
+      '  border:1px solid rgba(127,127,127,.4);background:rgba(127,127,127,.08);color:inherit;cursor:pointer}',
+      '.fe-code-foot .fe-code-main{background:#3399d9;border-color:#3399d9;color:#fff}',
       '.fe-rename{position:fixed;z-index:5;height:30px;box-sizing:border-box;padding:4px 8px;border-radius:6px;',
       '  border:2px solid #3399d9;font:14px -apple-system,system-ui,sans-serif;text-align:center;',
       '  background:Canvas;color:CanvasText;outline:none;box-shadow:0 4px 16px rgba(0,0,0,.25)}'
@@ -763,6 +969,12 @@
       var msg = { source: fig.__source, id: node.id, label: node.label };
       try { window.webkit.messageHandlers.diagramNode.postMessage(msg); }
       catch (err) { window.__feLastNode = msg; }
+      if (node.id && codeBridge() && linkedIds(fig.__source)[node.id]) {
+        var el = e.target.closest && e.target.closest('g.node');
+        codeAsk = { fig: fig, id: node.id, el: el };
+        try { window.webkit.messageHandlers.diagramCode.postMessage({ source: fig.__source, id: node.id }); }
+        catch (err) { codeAsk = null; }
+      }
     });
 
     // Right-click a diagram: the copy menu instead of the web view's own.
@@ -794,13 +1006,15 @@
           ['Duplicate', send('duplicate')],
           ['Delete', send('delete')],
           null
-        ].concat(extra);
+        ].concat(codeBridge() ? [[linkedIds(source)[node.id] ? 'Change Code Link…' : 'Link to Code…', send('link')], null] : [])
+         .concat(extra);
       }
       if (extra.length && extra[extra.length - 1]) extra.push(null);
       openCopyMenu(d, fig ? fig.__source : overlay.source, { x: e.clientX, y: e.clientY }, fig, extra);
     });
     document.addEventListener('mousedown', function (e) {
       if (menu && !menu.contains(e.target)) closeCopyMenu();
+      if (codePop && !codePop.el.contains(e.target)) closeCode();
     }, true);
     window.addEventListener('scroll', closeCopyMenu, true);
     window.addEventListener('scroll', function (e) { if (renaming && e.target !== renaming.input) finishRename(false); }, true);
@@ -942,6 +1156,7 @@
 
     document.addEventListener('keydown', function (e) {
       if (menu && e.key === 'Escape') { closeCopyMenu(); e.preventDefault(); e.stopPropagation(); return; }
+      if (codePop && e.key === 'Escape') { closeCode(); e.preventDefault(); e.stopPropagation(); return; }
       if (!overlay) return;
       if (e.key === 'Escape') { closeFull(); e.preventDefault(); e.stopPropagation(); }
       else if (e.key === '+' || e.key === '=') { zoomFull(STEP); e.preventDefault(); }
@@ -999,7 +1214,7 @@
 
     /// For tests: how many figures are drawn, waiting, broken.
     /// Close the full size view (the app's Esc).
-    close: function () { finishRename(false); closeFull(); closeCopyMenu(); },
+    close: function () { finishRename(false); closeFull(); closeCopyMenu(); closeCode(); },
 
     /// Plain pictures instead of figures; returns the body's HTML (export, print).
     freeze: freeze,
@@ -1007,6 +1222,12 @@
     /// For tests: the error line for a source and Mermaid's message.
     errorLine: errorLine,
     highlight: highlight,
+
+    /// The code of a linked block (the app's answer to `diagramCode`); false if it is stale.
+    showCode: showCode,
+    closeCode: closeCode,
+    /// For tests: the block ids with a code link in a diagram's text.
+    linkedIds: function (source) { return Object.keys(linkedIds(source)).sort(); },
 
     /// Drawings still to make (0 when every figure is ready).
     pending: function () { return queue.length + (busy ? 1 : 0); },

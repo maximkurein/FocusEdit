@@ -121,6 +121,13 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         preview.onDiagramNodeAction = { [weak self] source, id, action in
             self?.editor.diagramNodeAction(source: source, id: id, action: action)
         }
+        preview.onDiagramCode = { [weak self] source, id in
+            guard let self else { return }
+            self.preview.showDiagramCode(self.editor.diagramCodePayload(source: source, id: id))
+        }
+        preview.onDiagramCodeAction = { [weak self] message in
+            self?.editor.diagramCodeAction(message)
+        }
         outline.onShowProperties = { [weak self] in self?.updateDiagramProperties() }
         outline.onProperty = { [weak self] action, tag in
             let item = NSMenuItem()

@@ -57,6 +57,7 @@ enum Preferences {
         static let vimMode = "edit.vimMode"
         static let wordGoal = "session.wordGoal"
         static let liveMarkdown = "edit.liveMarkdown"
+        static let codeEditor = "code.editor"
     }
 
     /// Hide Markdown marks away from the cursor (on unless turned off).
@@ -122,6 +123,15 @@ enum Preferences {
         set {
             if let newValue { d.set(newValue, forKey: Key.previewTheme) }
             else { d.removeObject(forKey: Key.previewTheme) }
+        }
+    }
+
+    /// The app a diagram's code link opens in ("Open in …"), a `CodeEditor` raw value.
+    static var codeEditor: String? {
+        get { d.string(forKey: Key.codeEditor) }
+        set {
+            if let newValue { d.set(newValue, forKey: Key.codeEditor) }
+            else { d.removeObject(forKey: Key.codeEditor) }
         }
     }
 
