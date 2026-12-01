@@ -296,6 +296,10 @@ enum MenuBuilder {
         fileMenu.addItem(item("Export as HTML…", Selector(("exportAsHTML:")), ""))
         fileMenu.addItem(item("Export as PDF…", Selector(("exportAsPDF:")), ""))
         fileMenu.addItem(item("Export Preview as PDF…", Selector(("exportPreviewAsPDF:")), ""))
+        let boardExport = item("Export Diagram as Claude Whiteboard…", #selector(EditorViewController.exportDiagramAsWhiteboard(_:)), "E")
+        boardExport.keyEquivalentModifierMask = [.command, .shift]
+        fileMenu.addItem(boardExport)
+        fileMenu.addItem(item("Import Claude Whiteboard…", #selector(EditorViewController.importWhiteboard(_:)), ""))
         fileMenu.addItem(item("Export Board as PNG…", #selector(BoardWindowController.exportBoardAsPNG(_:)), ""))
         fileMenu.addItem(item("Export Board as SVG…", #selector(BoardWindowController.exportBoardAsSVG(_:)), ""))
         fileMenu.addItem(item("Copy Board as PNG", #selector(BoardWindowController.copyBoardAsPNG(_:)), ""))

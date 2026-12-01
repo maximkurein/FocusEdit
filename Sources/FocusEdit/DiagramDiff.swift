@@ -24,6 +24,8 @@ enum DiagramDiff {
         var parent: [String: String] = [:]
         /// `class X name` / `style X fill:` → a fill colour per block, as written.
         var fills: [String: String] = [:]
+        /// Block id → its bracket pair as written (`[]`, `{}`, `([])`…); none when only referenced.
+        var shapes: [String: String] = [:]
         var direction = "TD"
     }
 
@@ -158,7 +160,8 @@ enum DiagramDiff {
         var g = Graph()
         var stack: [String] = []
         var seenHeader = false
-        func note(_ id: String, _ label: String?, _ line: Int) {
+        func note(_ id: String, _ label: String?, _ line: Int, shape: String = "") {
+            if !shape.isEmpty { g.shapes[id] = shape }
             if g.nodes[id] == nil {
                 g.order.append(id)
                 g.nodes[id] = label ?? id
@@ -230,7 +233,7 @@ enum DiagramDiff {
                     var group: [String] = []
                     while true {
                         guard let n = readNode(c, &i) else { break }
-                        note(n.id, n.label, index)
+                        note(n.id, n.label, index, shape: n.shape)
                         group.append(n.id)
                         var k = i
                         while k < c.count, c[k].isWhitespace { k += 1 }

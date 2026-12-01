@@ -69,6 +69,18 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
     private var highlighted: [String]?
 
     /// Outline the block on the editor's cursor line in its picture (nil, nil clears it).
+    /// Boxes of the blocks and groups of the figure drawn from `source`, or nil.
+    func diagramLayout(source: String, completion: @escaping (Any?) -> Void) {
+        guard ready, let webView, let data = try? JSONSerialization.data(withJSONObject: [source]),
+              let json = String(data: data, encoding: .utf8) else { return completion(nil) }
+        webView.evaluateJavaScript(
+            "(function () { try { return JSON.stringify(window.__feDiagrams.layoutOf.apply(null, \(json))); } catch (e) { return null; } })()"
+        ) { result, _ in
+            let object = (result as? String)?.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+            completion(object)
+        }
+    }
+
     func highlightDiagramBlock(source: String?, id: String?) {
         let key = [source ?? "", id ?? ""]
         guard key != highlighted else { return }

@@ -129,6 +129,7 @@ final class HintsViewController: NSViewController {
                 ("%% src: ID file.c:104-109", "Links a block to code: a ‹/› badge; a click shows the lines, opens them here or in your editor"),
                 ("Link to Code…", "Right-click a block or Edit ▸ Diagram: choose the file and lines, the %% src: line is written for you"),
                 ("⌥⌘D", "Compare with Last Commit: new blocks green, renamed orange, removed arrows dashed red; ‹ Prev / Next › go through them"),
+                ("⇧⌘E", "Export the flowchart as a Claude Whiteboard board (.board.json, places from the preview); File ▸ Import Claude Whiteboard… brings a board back as Mermaid"),
             ]))
         case .plain:
             break

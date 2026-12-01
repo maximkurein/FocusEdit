@@ -34,6 +34,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
     var diagramCompare: DiagramCompareState?
     /// Compare with Last Commit was turned on, off, or to another commit.
     var onDiagramCompareChanged: (() -> Void)?
+    /// Asks the preview where it drew a diagram (`__feDiagrams.layoutOf`), for a board export.
+    var onDiagramLayout: ((String, @escaping (Any?) -> Void) -> Void)?
     /// The file this window is editing, used to remember how it was last shown.
     var filePath: String? { document?.fileURL?.standardizedFileURL.path }
     /// Save As gives the document a path; the split view stores the current look under it.

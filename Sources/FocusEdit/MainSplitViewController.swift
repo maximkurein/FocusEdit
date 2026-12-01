@@ -131,6 +131,10 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         preview.onDiagramCompareAction = { [weak self] message in
             self?.editor.diagramCompareAction(message)
         }
+        editor.onDiagramLayout = { [weak self] source, done in
+            guard let self else { return done(nil) }
+            self.preview.diagramLayout(source: source, completion: done)
+        }
         editor.onDiagramCompareChanged = { [weak self] in
             guard let self else { return }
             if self.editor.diagramCompare != nil, self.viewMode == .edit { self.setView(.split) }

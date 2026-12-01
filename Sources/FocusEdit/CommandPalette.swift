@@ -377,6 +377,8 @@ extension MainSplitViewController {
                                    keywords: "mermaid template chart schema"))
             }
             list.append(command("Diagram: Show Diagram List", "showDiagramList:", keywords: "mermaid outline sidebar"))
+            list.append(command("Diagram: Import Claude Whiteboard…", "importWhiteboard:",
+                                keywords: "mermaid board json claude open"))
             if editor.currentDiagramRange != nil {
                 list.append(command("Diagram: Open in Excalidraw", "openDiagramInExcalidraw:",
                                     keywords: "mermaid draw board sketch hand drawn"))
@@ -384,6 +386,8 @@ extension MainSplitViewController {
                                     keywords: "mermaid source file line src code"))
                 list.append(command("Diagram: Compare with Last Commit", "toggleDiagramCompare:",
                                     keywords: "mermaid git diff changes history version"))
+                list.append(command("Diagram: Export as Claude Whiteboard…", "exportDiagramAsWhiteboard:",
+                                    keywords: "mermaid board json claude save"))
             }
             if editor.currentDiagramRange != nil {
                 for (i, t) in ["Block", "Arrow", "Group"].enumerated() {

@@ -509,6 +509,49 @@
     fig.insertBefore(bar, fig.firstChild);
   }
 
+  // MARK: Layout for a Claude Whiteboard export
+
+  /// Box of `el` in the SVG's own coordinates (works while the page is hidden too).
+  function boxOf(svg, el) {
+    try {
+      var b = el.getBBox();
+      var m = svg.getCTM().inverse().multiply(el.getCTM());
+      var p = svg.createSVGPoint();
+      p.x = b.x; p.y = b.y;
+      var a = p.matrixTransform(m);
+      p.x = b.x + b.width; p.y = b.y + b.height;
+      var c = p.matrixTransform(m);
+      if (!(c.x - a.x > 0) || !(c.y - a.y > 0)) return null;
+      return { x: a.x, y: a.y, w: c.x - a.x, h: c.y - a.y };
+    } catch (e) { return null; }
+  }
+
+  /// Where Mermaid put each block and group of the figure drawn from `source`:
+  /// { nodes: {id: {x,y,w,h}}, groups: {id: {x,y,w,h}} }, or null when it is not drawn.
+  function layoutOf(source) {
+    var fig = Array.prototype.find.call(document.querySelectorAll('.fe-diagram'), function (f) {
+      return sourceKey(f.__source) === sourceKey(source);
+    });
+    var svg = fig && fig.querySelector('.fe-canvas svg');
+    if (!svg) return null;
+    var vb = (svg.getAttribute('viewBox') || '0 0 0 0').split(/[\s,]+/).map(Number);
+    function shift(b) {
+      return b && { x: Math.round(b.x - vb[0]), y: Math.round(b.y - vb[1]), w: Math.round(b.w), h: Math.round(b.h) };
+    }
+    var out = { nodes: {}, groups: {} };
+    Array.prototype.forEach.call(svg.querySelectorAll('g.node'), function (el) {
+      var id = blockId(el), b = shift(boxOf(svg, el));
+      if (id && b) out.nodes[id] = b;
+    });
+    Array.prototype.forEach.call(svg.querySelectorAll('g.cluster'), function (el) {
+      var id = (el.id || '').replace(/^fe-mermaid-\d+-/, '');
+      var shape = el.querySelector('rect') || el;
+      var b = shift(boxOf(svg, shape));
+      if (id && b) out.groups[id] = b;
+    });
+    return Object.keys(out.nodes).length ? out : null;
+  }
+
   // MARK: Code links (`%% src: ID path:lines`)
 
   function codeBridge() {
@@ -1419,6 +1462,7 @@
     showCode: showCode,
     /// Compare with Last Commit: `{rev, title, commits, figures: [{source, added, …}]}`, or null.
     compare: compare,
+    layoutOf: layoutOf,
     closeCode: closeCode,
     /// For tests: the block ids with a code link in a diagram's text.
     linkedIds: function (source) { return Object.keys(linkedIds(source)).sort(); },

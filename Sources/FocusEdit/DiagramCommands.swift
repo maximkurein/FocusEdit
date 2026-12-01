@@ -139,6 +139,10 @@ extension EditorViewController {
             return diagramsAllowed
         case #selector(openDiagramInExcalidraw(_:)):
             return Board.isAvailable && currentDiagramRange != nil
+        case #selector(exportDiagramAsWhiteboard(_:)):
+            return diagramsAllowed && whiteboardSource != nil
+        case #selector(importWhiteboard(_:)):
+            return true
         case #selector(linkDiagramBlockToCode(_:)):
             return cursorDiagramBlock != nil
         case #selector(toggleDiagramCompare(_:)):

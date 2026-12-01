@@ -22,6 +22,7 @@ enum SelfTest {
         vim()
         codeLinks()
         diagramDiff()
+        whiteboard()
         print(failures == 0 ? "\nAll self-tests passed." : "\n\(failures) self-test(s) FAILED.")
         return failures == 0 ? 0 : 1
     }
@@ -1100,6 +1101,81 @@ enum SelfTest {
     }
 
     // MARK: Compare with Last Commit (DiagramDiff)
+
+    private static func whiteboard() {
+        print("\nClaude Whiteboard")
+        let source = """
+            flowchart TD
+              subgraph RD["Чтение"]
+                R1["чтение 1"] --> D{"DATA = 1?"}
+              end
+              D -- да --> E1(["эхо"])
+              D -- нет --> E0[("бит 0")]
+              style E1 fill:#dcfce7,stroke:#16a34a,color:#14532d
+            """
+        let board = Whiteboard.board(source: source, title: "readSPIbit")
+        let meta = board["board/meta"] as? [String: Any]
+        check("board: title", meta?["title"] as? String, "readSPIbit")
+        check("board: order", (meta?["order"] as? [String])?.joined(separator: ","), "RD,R1,D,E1,E0,a_R1_D,a_D_E1,a_D_E0")
+        let d = board["elements/D"] as? [String: Any]
+        check("board: diamond", d?["kind"] as? String, "diamond")
+        check("board: parent", d?["parent"] as? String, "RD")
+        check("board: pill", (board["elements/E1"] as? [String: Any])?["kind"] as? String, "pill")
+        check("board: cylinder", (board["elements/E0"] as? [String: Any])?["kind"] as? String, "cylinder")
+        check("board: green", (board["elements/E1"] as? [String: Any])?["color"] as? String, "green")
+        check("board: container", (board["elements/RD"] as? [String: Any])?["text"] as? String, "Чтение")
+        let arrow = board["elements/a_D_E1"] as? [String: Any]
+        check("board: arrow label", arrow?["label"] as? String, "да")
+        check("board: arrow sides", "\(arrow?["fromSide"] ?? "")/\(arrow?["toSide"] ?? "")", "bottom/top")
+        check("board: auto layout D below R1", String(((d?["y"] as? NSNumber)?.doubleValue ?? 0)
+            > (((board["elements/R1"] as? [String: Any])?["y"] as? NSNumber)?.doubleValue ?? 0)), "true")
+        check("board: colour of red fill", Whiteboard.color(ofFill: "#fee2e2"), "pink")
+        check("board: colour of blue fill", Whiteboard.color(ofFill: "#dbeafe"), "blue")
+        check("board: colour of grey", Whiteboard.color(ofFill: "#f3f4f6"), "white")
+        check("board: class fill", Whiteboard.color(ofFill: "class:warm"), nil)
+        check("board: mermaid id", Whiteboard.mermaidID("3 step-x"), "n3_step_x")
+
+        // Round trip: the board back to Mermaid has the same blocks, arrows and groups.
+        let data = Whiteboard.data(board) ?? Data()
+        let back = (try? Whiteboard.mermaid(from: data)) ?? ""
+        let g0 = DiagramDiff.graph(source), g1 = DiagramDiff.graph(back)
+        check("import: blocks", g1.order.sorted().map { "\($0)=\(g1.nodes[$0]!)" }.joined(separator: ","),
+              g0.order.sorted().map { "\($0)=\(g0.nodes[$0]!)" }.joined(separator: ","))
+        check("import: arrows", g1.edges.map { "\($0.from)>\($0.to):\($0.label)" }.sorted().joined(separator: ","),
+              g0.edges.map { "\($0.from)>\($0.to):\($0.label)" }.sorted().joined(separator: ","))
+        check("import: group", g1.parent["R1"].flatMap { g1.groups[$0] }, "Чтение")
+        check("import: shapes", ["D", "E1", "E0"].map { g1.shapes[$0] ?? "" }.joined(separator: " "), "{} ([]) [()]")
+        check("import: colour", String(back.contains("style E1 \(MermaidEdit.Color.green.style)")), "true")
+        check("import: direction", String(back.contains("flowchart TD")), "true")
+        check("import: title", String(back.hasPrefix("---\ntitle: \"readSPIbit\"\n---\n")), "true")
+
+        // A board drawn by hand: ids from labels of the diagram it replaces, notes kept.
+        let hand = """
+            {"board/meta": {"v": 1, "title": "", "order": ["s1", "s2", "t1", "a1"]},
+             "elements/s1": {"type": "shape", "kind": "rect", "x": 0, "y": 0, "w": 100, "h": 40, "text": "Start", "color": "yellow"},
+             "elements/s2": {"type": "shape", "kind": "diamond", "x": 300, "y": 0, "w": 100, "h": 60, "text": "Say \\"hi\\"\\nnow"},
+             "elements/t1": {"type": "text", "x": 0, "y": 200, "text": "remember"},
+             "elements/a1": {"type": "arrow", "from": "s1", "to": "s2", "label": "go"},
+             "elements/a2": {"type": "arrow", "from": "s1", "to": "zz"}}
+            """
+        let existing = "flowchart LR\n  A[\"Start\"] --> B\n"
+        let imported = (try? Whiteboard.mermaid(from: Data(hand.utf8), existing: existing)) ?? ""
+        check("import: sideways is LR", String(imported.contains("flowchart LR")), "true")
+        check("import: matched id", String(imported.contains("  A[\"Start\"]")), "true")
+        check("import: quotes and breaks", String(imported.contains("s2{\"Say #quot;hi#quot;<br/>now\"}")), "true")
+        check("import: arrow label", String(imported.contains("A -->|\"go\"| s2")), "true")
+        check("import: note", String(imported.contains("%% board: text \"remember\"")), "true")
+        check("import: dangling arrow", String(imported.contains("%% board: arrow a2")), "true")
+        check("import: yellow", String(imported.contains("style A \(MermaidEdit.Color.yellow.style)")), "true")
+        var plain = Whiteboard.ImportOptions()
+        plain.matchLabels = false
+        plain.keepComments = false
+        let unmatched = (try? Whiteboard.mermaid(from: Data(hand.utf8), existing: existing, options: plain)) ?? ""
+        check("import: own ids", String(unmatched.contains("  s1[\"Start\"]")), "true")
+        check("import: no notes", String(unmatched.contains("%%")), "false")
+        check("import: not JSON", String((try? Whiteboard.mermaid(from: Data("x".utf8))) == nil), "true")
+        check("import: parses back", String(DiagramDiff.graph(imported).edges.count), "1")
+    }
 
     private static func diagramDiff() {
         print("\nDiagram diff")
