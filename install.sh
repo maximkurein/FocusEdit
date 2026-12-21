@@ -34,7 +34,9 @@ dmg=${dmg_arg:-build/FocusEdit-$version.dmg}
 app=/Applications/FocusEdit.app
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 plist() { /usr/libexec/PlistBuddy -c "Print $1" "$2/Contents/Info.plist"; }
-running() { /bin/ps -ax -o command= | grep -q "^$app/Contents/MacOS/FocusEdit"; }
+# Not grep -q: it stops reading at the first match, ps then fails on the closed pipe, and with
+# pipefail a running app would look closed.
+running() { /bin/ps -ax -o command= | grep "^$app/Contents/MacOS/FocusEdit" >/dev/null; }
 
 if running; then
   # A document with unsaved changes asks whether to save; answer it, then run install.sh again.
