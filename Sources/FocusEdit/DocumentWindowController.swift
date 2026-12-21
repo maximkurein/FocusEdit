@@ -16,6 +16,7 @@ extension NSToolbarItem.Identifier {
     static let print = NSToolbarItem.Identifier("focusedit.print")
     static let font = NSToolbarItem.Identifier("focusedit.font")
     static let fullScreen = NSToolbarItem.Identifier("focusedit.fullScreen")
+    static let textAtLeft = NSToolbarItem.Identifier("focusedit.textAtLeft")
     static let diagram = NSToolbarItem.Identifier("focusedit.diagram")
 }
 
@@ -161,7 +162,8 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate,
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [.space, .flexibleSpace]
+        // Align Left is not in the default set (the bar is full): Customize Toolbar… adds it.
+        toolbarDefaultItemIdentifiers(toolbar) + [.textAtLeft, .space, .flexibleSpace]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -221,6 +223,9 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate,
         case .sounds:
             return button(id, "speaker.wave.2", "Sounds",
                           "Typewriter sounds (⌘U)", "toggleTypewriterSounds:")
+        case .textAtLeft:
+            return button(id, "align.horizontal.left", "Align Left",
+                          "Text at the left edge instead of the middle (⌃⌘L)", "toggleTextAtLeft:")
         case .vim:
             return button(id, "text:Vim", "Vim",
                           "Vim mode for learning — Normal/Insert modes with a coach under the text", "toggleVimMode:")

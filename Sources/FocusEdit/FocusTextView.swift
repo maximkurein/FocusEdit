@@ -72,8 +72,12 @@ final class FocusTextView: NSTextView {
     }
 
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
-        guard blockCursor else { return super.drawInsertionPoint(in: rect, color: color, turnedOn: flag) }
+        // The line's rect includes the room under it; the cursor is as tall as the text.
         var r = rect
+        // (The empty line at the end of the text has no such room: never shorter than a line.)
+        let line = layoutManager?.defaultLineHeight(for: baseFont) ?? r.height
+        r.size.height = max(min(r.height, line), r.height - extraLineSpacing)
+        guard blockCursor else { return super.drawInsertionPoint(in: r, color: color, turnedOn: flag) }
         r.size.width = blockCursorWidth
         super.drawInsertionPoint(in: r, color: color.withAlphaComponent(0.45), turnedOn: flag)
     }
@@ -132,6 +136,19 @@ final class FocusTextView: NSTextView {
     func refreshFocusEffects() {
         updateLiveHiding()
         renderFocus()
+    }
+
+    // MARK: Line spacing
+
+    /// Points added under each line (`LineSpacing`); layout only, the text is untouched.
+    var extraLineSpacing: CGFloat = 0 {
+        didSet {
+            guard extraLineSpacing != oldValue, let lm = layoutManager else { return }
+            lm.delegate = self
+            let full = NSRange(location: 0, length: textStorage?.length ?? 0)
+            lm.invalidateLayout(forCharacterRange: full, actualCharacterRange: nil)
+            needsDisplay = true
+        }
     }
 
     // MARK: Live Markdown (hidden marks, heading sizes)
@@ -716,6 +733,11 @@ final class FocusTextView: NSTextView {
 // MARK: - Live Markdown plumbing
 
 extension FocusTextView: NSLayoutManagerDelegate, NSTextStorageDelegate {
+
+    func layoutManager(_ layoutManager: NSLayoutManager, lineSpacingAfterGlyphAt glyphIndex: Int,
+                       withProposedLineFragmentRect rect: NSRect) -> CGFloat {
+        extraLineSpacing
+    }
 
     /// Hidden marks become `.null` glyphs: no width, nothing drawn, no gap in the line.
     func layoutManager(_ layoutManager: NSLayoutManager,

@@ -468,6 +468,19 @@ enum MenuBuilder {
         }
         viewMenu.addItem(fontParent)
 
+        let spacingParent = NSMenuItem(title: "Line Spacing", action: nil, keyEquivalent: "")
+        let spacingMenu = NSMenu(title: "Line Spacing")
+        spacingParent.submenu = spacingMenu
+        for spacing in LineSpacing.allCases {
+            let it = item(spacing.title, #selector(EditorViewController.selectLineSpacing(_:)), "")
+            it.tag = spacing.rawValue
+            spacingMenu.addItem(it)
+        }
+        viewMenu.addItem(spacingParent)
+        let atLeft = item("Align Text Left", #selector(EditorViewController.toggleTextAtLeft(_:)), "l")
+        atLeft.keyEquivalentModifierMask = [.command, .control]
+        viewMenu.addItem(atLeft)
+
         viewMenu.addItem(.separator())
         viewMenu.addItem(item("Increase Text Size", Selector(("increaseTextSize:")), "+"))
         // ⌘= (no Shift) zooms in too, as on Windows and in browsers.

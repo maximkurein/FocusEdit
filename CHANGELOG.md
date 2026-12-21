@@ -6,6 +6,21 @@
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-22
+
+### Added
+- Text at the left edge: View ▸ Align Text Left (⌃⌘L), the palette (*Text position*) or an Align Left button from Customize Toolbar… move the writing column from the middle to the left, in the editor and in Preview; the choice is remembered. Windows: the palette
+- Line spacing: Compact, Normal, Relaxed (Mac: View ▸ Line Spacing; both: the palette)
+- Command palette: the commands you ran last come first, the letters that matched are bold, and a line at the bottom names the keys. Mac: an icon for each command, the chosen row in the accent colour, and ↑ on the first row goes to the last one, as on Windows
+- Start screen: All Commands… opens the palette. Mac: icons, and rows light up under the mouse
+- Mac: a short notice at the bottom of the window says what a shortcut or a toolbar click changed (focus, font, text size, typewriter, sounds…) and when HTML was copied or exported
+
+### Changed
+- Mac: the editor's lines have a little more room by default (Normal), closer to the preview; Compact is the old look
+
+### Fixed
+- Mac: Export as HTML… said nothing when the file could not be written; now it shows the error
+
 ## [1.10.2] - 2026-12-01
 
 ### Added

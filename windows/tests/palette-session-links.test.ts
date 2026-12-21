@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { linkFromPaste } from "../src/links";
-import { type Command, filterCommands, matchScore } from "../src/palette";
+import { type Command, filterCommands, highlights, matchScore, recentFirst, recentKey, rememberCommand } from "../src/palette";
 import { countWords, formatDuration, IDLE_MS, Session } from "../src/session";
 
 const cmd = (title: string, keywords?: string): Command => ({ title, keywords, run: () => {} });
@@ -44,6 +44,38 @@ describe("command palette: finding commands", () => {
   it("accepts letters in order as a weaker match", () => {
     expect(titles(filterCommands(all, "thdk"))).toEqual(["Theme: Dark"]);
     expect(matchScore("zzz", "Save")).toBeNull();
+  });
+});
+
+describe("command palette: recent commands and marked letters", () => {
+  const marks = (q: string, title: string) => highlights(q, title).map(([a, b]) => title.slice(a, b));
+
+  it("marks what was typed", () => {
+    expect(marks("dark", "Theme: Dark")).toEqual(["Dark"]);
+    expect(marks("dark theme", "Theme: Dark")).toEqual(["Theme", "Dark"]);
+    expect(marks("thdk", "Theme: Dark")).toEqual(["Th", "D", "k"]);
+  });
+
+  it("marks nothing for a keyword match or an empty query", () => {
+    expect(marks("night", "Theme: Dark")).toEqual([]);
+    expect(marks(" ", "Theme: Dark")).toEqual([]);
+  });
+
+  it("has one name for both sides of a switch", () => {
+    expect(recentKey("Outline: show")).toBe(recentKey("Outline: hide"));
+    expect(recentKey("Theme: Dark")).toBe("Theme: Dark");
+  });
+
+  it("keeps the last five, the newest first, each once", () => {
+    expect(rememberCommand("Save", ["Open…", "Save"])).toEqual(["Save", "Open…"]);
+    expect(rememberCommand("f", ["a", "b", "c", "d", "e"])).toEqual(["f", "a", "b", "c", "d"]);
+  });
+
+  it("lists recent commands first and nothing twice", () => {
+    const all = [cmd("Save"), cmd("Save As…"), cmd("Theme: Sepia")];
+    const list = recentFirst(all, ["Theme: Sepia", "gone"]);
+    expect(titles(list)).toEqual(["Theme: Sepia", "Save", "Save As…"]);
+    expect(list.map((c) => c.recent ?? false)).toEqual([true, false, false]);
   });
 });
 

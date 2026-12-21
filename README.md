@@ -30,7 +30,7 @@
   <img src="docs/images/split.png" width="880" alt="FocusEdit in Split view: the Markdown source in the Sepia theme on the left, its live preview in the PowerShell theme in the middle with a rendered table and task list, and the outline of headings on the right">
 </p>
 
-**Version:** `1.10.2`, released 01.12.2026 · [changelog](CHANGELOG.md) · [how versions are managed](VERSION_MANAGEMENT.md)
+**Version:** `1.11.0`, released 22.12.2026 · [changelog](CHANGELOG.md) · [how versions are managed](VERSION_MANAGEMENT.md)
 
 ## Highlights
 
@@ -79,14 +79,14 @@ Or build it yourself: [Build and run](#build-and-run).
 - **Live Markdown** — the marks of formatting (`#`, `**`, `*`, `~~`, `` ` ``, `[ ](…)`, `<…>`) are hidden away from the cursor and appear as it comes close; headings get their size. Modus ▸ Live Markup or the palette (*Markup*) turns it off.
 - **Plain text, styled on screen** — Markdown headings, emphasis, code, quotes, lists, links and CriticMarkup; Fountain scene headings, characters, parentheticals and transitions. Styling is display-only: the file on disk stays clean plain text.
 - **Vim mode for learning** — Modus ▸ Vim Mode: Normal, Insert and Visual modes with the operator + motion grammar (`dw`, `ciw`, `3j`, `.`), and a coach bar under the text that explains every command and suggests faster ways. Leave it with the Exit Vim button on the coach bar or `:novim`. Works in the Russian keyboard layout too. A lesson-by-lesson course is in [VIM_GUIDE.md](VIM_GUIDE.md).
-- **Files** — New File…, Open, Save and Save As… buttons in the toolbar; an empty untitled document shows a start screen (New File…, Open…, recent files); `⌘W` closes the file and leaves that start screen, as on Windows.
+- **Files** — New File…, Open, Save and Save As… buttons in the toolbar; an empty untitled document shows a start screen (New File…, Open…, All Commands…, recent files); `⌘W` closes the file and leaves that start screen, as on Windows.
 - **New File…** — `⇧⌘N` opens a three-step dialog: pick the format (`.txt`, `.md` or `.rtf`), what to start from (blank, note, to-do list, meeting notes), then the name and the folder; the file is created and opened. The same dialog is in the Windows version (`Ctrl+Shift+N`).
 - **RTF** — `.rtf` files (TextEdit's default format) open as Markdown and save back as RTF: bold, italic, strikethrough, headings, lists, links and code survive the round trip; fonts, colours, images and tables do not, and FocusEdit warns when a file has them. **FocusEdit ▸ Make Default Editor for .txt and .rtf** makes double-clicked text and RTF files open in FocusEdit.
 - **Documents** — standard macOS documents: open, save, revert, recent files, drag and drop, and autosave elsewhere every minute so unsaved text survives a crash; quitting with unsaved changes always asks whether to save them. A library sidebar (⌥⌘L) lists one folder you choose — its documents and subfolders, opened with a double-click; choose the folder with the sidebar's button, Library ▸ Link Directory… or by dropping it on the sidebar; the outline jumps between headings and keeps the one you are in selected; the window subtitle shows the word count and reading time, the words in the selection, or — with a word goal set from the palette — the words written this session, the time spent writing and a thin progress bar under the toolbar; find and replace.
 - **Preview and export** — live HTML preview for Markdown in a pane beside the text (tables, task lists, strikethrough, nested lists, reference links), scrolling together with it, export as HTML or PDF, copy as HTML, print; print and PDF are dark on white in any theme, with nothing faded by focus.
 - **Diagrams with code and history (Mac)** — a `%% src: E1 src/SPI.c:104-109` line links block E1 of a Mermaid flowchart to source lines: a ‹/› badge, a click shows the code over the picture and opens it in FocusEdit or your editor (VS Code, Cursor, Xcode, Sublime Text) at that line; Windows-1251 source files are read and saved as such. Compare with Last Commit (`⌥⌘D`) marks what changed in each flowchart since the file's last git commit: new blocks green, renamed orange, removed arrows dashed red. Export Diagram as Claude Whiteboard (`⇧⌘E`) saves the flowchart as a `.board.json` board with the preview's layout, and Import Claude Whiteboard brings a board back as Mermaid. The same commands are buttons over each flowchart in the preview (Compare, Code, To Board, From Board).
-- **Themes and type** — System (follows the macOS light or dark appearance as it changes), Light, Dark, Sepia, PowerShell (the PowerShell 7 console: navy and light gray) and custom themes. The preview follows the editor until View ▸ Theme ▸ Preview gives it its own theme; that choice is remembered. System, monospaced or serif font. In the editor alone the text sits in a reading column; beside the preview it uses the pane, and the divider sets the width.
-- **Command palette** — `⇧⌘P`: type a few letters of what you want to do (a theme, a view, export, a recent file…) and press Return; a number sets a word goal or jumps to that line.
+- **Themes and type** — System (follows the macOS light or dark appearance as it changes), Light, Dark, Sepia, PowerShell (the PowerShell 7 console: navy and light gray) and custom themes. The preview follows the editor until View ▸ Theme ▸ Preview gives it its own theme; that choice is remembered. System, monospaced or serif font. In the editor alone the text sits in a reading column; beside the preview it uses the pane, and the divider sets the width. View ▸ Align Text Left (`⌃⌘L`) puts the column at the left edge instead of the middle, in the editor and in Preview; View ▸ Line Spacing is Compact, Normal or Relaxed.
+- **Command palette** — `⇧⌘P`: type a few letters of what you want to do (a theme, a view, export, a recent file…) and press Return; a number sets a word goal or jumps to that line. The commands you ran last come first, and the letters that matched are bold.
 - **Help where you are** — every toolbar button has a tooltip with its shortcut, ⌘? opens a cheat sheet for the current document type, and the first start opens a welcome tour that teaches by being edited (Help ▸ Welcome Tour shows it again).
 
 </details>
@@ -101,6 +101,7 @@ Or build it yourself: [Build and run](#build-and-run).
 | ⇧⌘N | New File…: format, template, name |
 | ⌘T | Keep the active line centred |
 | ⌘U | Typewriter sounds |
+| ⌃⌘L | Text at the left edge, or centred |
 | ⌥⌘P | View: Edit → Split (live preview) → Preview only; Esc leaves Preview (Markdown) |
 | ⌥⌘L · ⌥⌘O | Library · outline |
 | ⌘B · ⌘I · ⌘K | Bold · italic · link |
@@ -174,7 +175,7 @@ The snapshot window stays invisible and never takes keyboard focus, and its demo
   | Ctrl+R | Redo in Vim mode (it no longer reloads the window) |
   | select text, paste a web address | Makes a Markdown link `[text](address)` |
 
-  Also: live Markdown (the marks `#`, `**`, `*`, `` ` ``, `[ ](…)` are hidden away from the cursor and appear as it comes close; palette: *Markup*), a word goal with a thin progress bar and a timer that counts only the time you write (palette: *Word goal*), a word count of the selection under the title, and a welcome document on the first start (palette: *Open the welcome tour*).
+  Also: live Markdown (the marks `#`, `**`, `*`, `` ` ``, `[ ](…)` are hidden away from the cursor and appear as it comes close; palette: *Markup*), a word goal with a thin progress bar and a timer that counts only the time you write (palette: *Word goal*), the text column centred or at the left edge (palette: *Text position*), three line spacings (palette: *Line spacing*), a word count of the selection under the title, and a welcome document on the first start (palette: *Open the welcome tour*).
 - **Build from source:** Node.js 22+ and Rust; see [windows/BUILD.md](windows/BUILD.md) (in Russian).
 
 ## Project documents

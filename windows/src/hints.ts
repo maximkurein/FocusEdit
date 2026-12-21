@@ -89,6 +89,7 @@ export function hintSections(kind: DocKind, keys: HintKeys): { title: string; ro
         [k.zoom, k.mod === "⌘"
           ? "Text size, also ⌘-scroll; the preview follows"
           : "Text size, also Ctrl-scroll; the preview follows"],
+        ["Text position", "Palette: centred or at the left edge · Line spacing: compact, normal, relaxed"],
         [k.fullscreen, "Full screen"],
       ],
     },

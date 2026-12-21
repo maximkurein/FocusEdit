@@ -13,6 +13,7 @@
   --hover: rgba(0, 0, 0, 0.06);
   --column: 650px;
   --font-size: 17px;
+  --line-height: 1.65;
   --editor-font: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
   --mono-font: "Cascadia Mono", Consolas, ui-monospace, Menlo, monospace;
   --ui-font: "Segoe UI Variable Display", "Segoe UI", -apple-system, system-ui, sans-serif;
@@ -180,7 +181,7 @@ body {
 
 #editor .cm-scroller {
   font-family: var(--editor-font);
-  line-height: 1.65;
+  line-height: var(--line-height);
 }
 
 /* The centred writing column. */
@@ -189,6 +190,11 @@ body {
   margin: 0 auto;
   padding: 48px 24px;
   caret-color: var(--cursor);
+}
+
+/* Text at the left edge (editor and preview); a narrow pane keeps its usual margin. */
+body.text-left #editor .cm-content {
+  margin-left: clamp(0px, calc((100% - var(--column)) / 2), 24px);
 }
 
 /* Typewriter scrolling: room for the first and last lines to reach the centre. */
@@ -703,6 +709,11 @@ body.resizing {
   margin-right: 0;
 }
 
+body.text-left .preview > *,
+body.text-left .preview > table {
+  margin-left: clamp(32px, calc((100% - var(--column)) / 2), 48px);
+}
+
 /* ---------------------------------------------------------------- preview polish */
 
 .preview {
@@ -1027,6 +1038,24 @@ body.resizing {
   padding: 6px;
   overflow: auto;
   list-style: none;
+}
+
+.palette-item b {
+  font-weight: 700;
+}
+
+.palette-recent {
+  margin-left: 8px;
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.palette-foot {
+  padding: 7px 16px 8px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  word-spacing: 1px;
 }
 
 .palette-item {

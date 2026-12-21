@@ -3,6 +3,16 @@ import AppKit
 /// How wide the window should be, and how the editor and the preview share it,
 /// so Split opens ready to read and edit. Pure numbers: the window applies them.
 enum ReadingLayout {
+
+    /// Room left of the writing column when the text sits at the left edge.
+    static let leftMargin: CGFloat = 48
+
+    /// Space on the left of a column `width` wide in a pane `available` wide. At the left
+    /// edge it is the fixed margin, but never more than centring would leave.
+    static func columnInset(available: CGFloat, width: CGFloat, atLeft: Bool) -> CGFloat {
+        let centred = max(24, (available - width) / 2)
+        return atLeft ? min(leftMargin, centred) : centred
+    }
     /// One pane, including its margins. Two of these side by side is the first Split:
     /// a reading line, not half of a large screen.
     static let comfortablePane: CGFloat = 560

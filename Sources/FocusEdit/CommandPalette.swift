@@ -7,6 +7,10 @@ struct PaletteCommand {
     var shortcut = ""
     /// Extra words that find the command ("dark", "night" for a theme).
     var keywords = ""
+    /// Offered for this query only ("Go to line 12"): not kept among the recent commands.
+    var oneOff = false
+    /// Run lately: listed first, with a clock.
+    var recent = false
     let run: () -> Void
 }
 
@@ -49,6 +53,88 @@ enum PaletteSearch {
             .compactMap { i, c in matchScore(query, "\(c.title) \(c.keywords)").map { (c, $0, i) } }
             .sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.2 < $1.2 }
             .map { $0.0 }
+    }
+
+    // MARK: Recent commands
+
+    static let recentLimit = 5
+
+    /// One name for both sides of a switch ("Outline: show" / "Outline: hide").
+    static func recentKey(_ title: String) -> String {
+        for end in [": turn on", ": turn off", ": show", ": hide", ": on", ": off", ": left", ": centre"] where title.hasSuffix(end) {
+            return String(title.dropLast(end.count))
+        }
+        return title
+    }
+
+    /// The list after running `title`: it goes first, and the oldest falls off.
+    static func remember(_ title: String, in recent: [String]) -> [String] {
+        let key = recentKey(title)
+        return Array(([key] + recent.filter { $0 != key }).prefix(recentLimit))
+    }
+
+    /// The recent commands first (marked), then the rest in their own order.
+    static func recentFirst(_ commands: [PaletteCommand], _ recent: [String]) -> [PaletteCommand] {
+        var rest = commands
+        var first: [PaletteCommand] = []
+        for key in recent {
+            guard let i = rest.firstIndex(where: { recentKey($0.title) == key }) else { continue }
+            var command = rest.remove(at: i)
+            command.recent = true
+            first.append(command)
+        }
+        return first + rest
+    }
+
+    // MARK: What matched
+
+    /// The parts of `title` the query matched, to show in bold (UTF-16 ranges, in order, not
+    /// overlapping). A word found only in the keywords marks nothing.
+    static func highlights(_ query: String, _ title: String) -> [NSRange] {
+        let text = title.lowercased() as NSString
+        // Lowercasing can change the length of rare letters; then the places would not line up.
+        guard text.length == (title as NSString).length else { return [] }
+        var marked = IndexSet()
+        for word in query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init) {
+            let at = text.range(of: word)
+            if at.location != NSNotFound {
+                marked.insert(integersIn: at.location..<NSMaxRange(at))
+                continue
+            }
+            var letters = IndexSet()
+            var from = 0
+            for unit in word.utf16 {
+                guard let i = (from..<text.length).first(where: { text.character(at: $0) == unit }) else {
+                    letters = IndexSet()
+                    break
+                }
+                letters.insert(i)
+                from = i + 1
+            }
+            marked.formUnion(letters)
+        }
+        return marked.rangeView.map { NSRange(location: $0.lowerBound, length: $0.count) }
+    }
+
+    /// The SF Symbol of a command, by the first words of its title.
+    static func symbol(for title: String) -> String {
+        let table: [(String, String)] = [
+            ("New Excalidraw", "scribble"), ("New", "doc.badge.plus"), ("Open recent", "clock"),
+            ("Open the welcome", "sparkles"), ("Open", "folder"), ("Save", "square.and.arrow.down"),
+            ("Close", "xmark"), ("Export", "square.and.arrow.up"), ("Copy", "doc.on.doc"), ("Print", "printer"),
+            ("Diagram", "point.3.connected.trianglepath.dotted"), ("View: Split", "rectangle.split.2x1"),
+            ("View: Preview", "eye"), ("View", "text.alignleft"), ("Outline", "sidebar.right"),
+            ("Library", "sidebar.left"), ("Focus", "scope"), ("Typewriter sounds", "speaker.wave.2"),
+            ("Typewriter", "character.cursor.ibeam"), ("Theme", "circle.lefthalf.filled"),
+            ("Preview theme", "circle.lefthalf.filled"), ("Edit Themes", "paintpalette"),
+            ("Font", "textformat"), ("Text size", "textformat.size"), ("Line spacing", "arrow.up.and.down"),
+            ("Text position", "align.horizontal.left"),
+            ("Full screen", "arrow.up.left.and.arrow.down.right"), ("Vim", "keyboard"),
+            ("Suggest", "text.badge.plus"), ("Automatic", "curlybraces"), ("Markup", "number"),
+            ("Format", "bold.italic.underline"), ("Word goal", "target"), ("Go to line", "arrow.right.to.line"),
+            ("Hints", "questionmark.circle"), ("About", "info.circle"),
+        ]
+        return table.first { title.hasPrefix($0.0) }?.1 ?? "command"
     }
 
     /// The key equivalent of the main-menu item with this action (and tag), as "⇧⌘P".
@@ -101,7 +187,7 @@ final class CommandPaletteController: NSObject, NSTextFieldDelegate, NSTableView
     private var closing = false
 
     private static let width: CGFloat = 520
-    private static let rowHeight: CGFloat = 28
+    private static let rowHeight: CGFloat = 30
     private static let visibleRows = 10
 
     var isOpen: Bool { panel.isVisible }
@@ -148,7 +234,12 @@ final class CommandPaletteController: NSObject, NSTextFieldDelegate, NSTableView
 
         let line = NSBox()
         line.boxType = .separator
-        for v in [field, line, scroll] as [NSView] {
+        let footLine = NSBox()
+        footLine.boxType = .separator
+        let foot = NSTextField(labelWithString: "↑ ↓  choose      ↩  run      esc  close")
+        foot.font = .systemFont(ofSize: 11)
+        foot.textColor = .secondaryLabelColor
+        for v in [field, line, scroll, footLine, foot] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             effect.addSubview(v)
         }
@@ -163,7 +254,12 @@ final class CommandPaletteController: NSObject, NSTextFieldDelegate, NSTableView
             scroll.topAnchor.constraint(equalTo: line.bottomAnchor, constant: 4),
             scroll.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: 6),
             scroll.trailingAnchor.constraint(equalTo: effect.trailingAnchor, constant: -6),
-            scroll.bottomAnchor.constraint(equalTo: effect.bottomAnchor, constant: -6),
+            footLine.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 6),
+            footLine.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
+            footLine.trailingAnchor.constraint(equalTo: effect.trailingAnchor),
+            foot.topAnchor.constraint(equalTo: footLine.bottomAnchor, constant: 7),
+            foot.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: 16),
+            foot.bottomAnchor.constraint(equalTo: effect.bottomAnchor, constant: -8),
             effect.widthAnchor.constraint(equalToConstant: Self.width),
             heightConstraint,
         ])
@@ -235,15 +331,20 @@ final class CommandPaletteController: NSObject, NSTextFieldDelegate, NSTableView
     private func run(_ row: Int) {
         guard row >= 0, row < shown.count else { return }
         let command = shown[row]
+        if !command.oneOff {
+            Preferences.paletteRecent = PaletteSearch.remember(command.title, in: Preferences.paletteRecent)
+        }
         close()
         command.run()
     }
 
     @objc private func clicked(_ sender: Any?) { run(table.clickedRow) }
 
+    /// One step past either end goes round, as on Windows; a page stops at the end.
     private func move(_ delta: Int) {
         guard !shown.isEmpty else { return }
-        let row = min(shown.count - 1, max(0, table.selectedRow + delta))
+        let next = table.selectedRow + delta
+        let row = abs(delta) == 1 ? (next + shown.count) % shown.count : min(shown.count - 1, max(0, next))
         table.selectRowIndexes([row], byExtendingSelection: false)
         table.scrollRowToVisible(row)
     }
@@ -276,29 +377,75 @@ final class CommandPaletteController: NSObject, NSTextFieldDelegate, NSTableView
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { !shown.isEmpty }
 
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { PaletteRowView() }
+
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let cell = NSView()
-        let title = NSTextField(labelWithString: shown.isEmpty ? "No matching command" : shown[row].title)
-        title.font = .systemFont(ofSize: 13.5)
+        // A table cell view passes the selection on, so its texts turn white on the accent colour.
+        let cell = NSTableCellView()
+        guard row < shown.count else {
+            let none = NSTextField(labelWithString: "No matching command")
+            none.font = .systemFont(ofSize: 13.5)
+            none.textColor = .secondaryLabelColor
+            none.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(none)
+            NSLayoutConstraint.activate([
+                none.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 10),
+                none.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            ])
+            return cell
+        }
+        let command = shown[row]
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: command.recent ? "clock.arrow.circlepath" : PaletteSearch.symbol(for: command.title),
+                             accessibilityDescription: command.recent ? "Recent" : nil)
+        icon.symbolConfiguration = .init(pointSize: 12.5, weight: .regular)
+        icon.contentTintColor = .secondaryLabelColor
+        let title = NSTextField(labelWithAttributedString: titleText(command.title))
         title.lineBreakMode = .byTruncatingTail
-        if shown.isEmpty { title.textColor = .secondaryLabelColor }
-        let key = NSTextField(labelWithString: shown.isEmpty ? "" : shown[row].shortcut)
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let key = NSTextField(labelWithString: command.shortcut)
         key.font = .systemFont(ofSize: 12)
         key.textColor = .secondaryLabelColor
         key.alignment = .right
         key.setContentCompressionResistancePriority(.required, for: .horizontal)
-        for v in [title, key] {
+        for v in [icon, title, key] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(v)
         }
+        cell.textField = title
+        cell.imageView = icon
         NSLayoutConstraint.activate([
-            title.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 10),
+            icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 8),
+            icon.widthAnchor.constraint(equalToConstant: 18),
+            icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
             title.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             key.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 12),
             key.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -10),
             key.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
         ])
         return cell
+    }
+
+    /// The title with what was typed in bold.
+    private func titleText(_ title: String) -> NSAttributedString {
+        let text = NSMutableAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: 13.5), .foregroundColor: NSColor.labelColor,
+        ])
+        for range in PaletteSearch.highlights(field.stringValue, title) {
+            text.addAttribute(.font, value: NSFont.systemFont(ofSize: 13.5, weight: .bold), range: range)
+        }
+        return text
+    }
+}
+
+/// The chosen row in the accent colour. The keyboard stays in the search field, so the
+/// table never has the focus and its own selection would be a faint grey.
+private final class PaletteRowView: NSTableRowView {
+    override var isEmphasized: Bool { get { true } set {} }
+    override func drawSelection(in dirtyRect: NSRect) {
+        NSColor.selectedContentBackgroundColor.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
     }
 }
 
@@ -325,12 +472,14 @@ extension MainSplitViewController {
 
     /// What the palette lists for what has been typed; a number also offers a word goal and a line.
     func paletteCommands(_ query: String) -> [PaletteCommand] {
-        var list = PaletteSearch.filter(allCommands(), query)
         let trimmed = query.trimmingCharacters(in: .whitespaces)
+        var list = trimmed.isEmpty
+            ? PaletteSearch.recentFirst(allCommands(), Preferences.paletteRecent)
+            : PaletteSearch.filter(allCommands(), query)
         if let number = Int(trimmed), number > 0, trimmed.allSatisfy(\.isNumber) {
             list.insert(contentsOf: [
-                PaletteCommand(title: "Word goal: \(number) words") { [weak self] in self?.editor.setWordGoal(number) },
-                PaletteCommand(title: "Go to line \(number)") { [weak self] in self?.editor.goToLine(number) },
+                PaletteCommand(title: "Word goal: \(number) words", oneOff: true) { [weak self] in self?.editor.setWordGoal(number) },
+                PaletteCommand(title: "Go to line \(number)", oneOff: true) { [weak self] in self?.editor.goToLine(number) },
             ], at: 0)
         }
         return list
@@ -450,6 +599,12 @@ extension MainSplitViewController {
         list.append(command("Edit Themes…", "editThemes:", keywords: "colours custom"))
         for font in FontKind.allCases {
             list.append(tagged("Font: \(font.title)", "selectFontKind:", font.rawValue))
+        }
+        list.append(command(editor.textAtLeft ? "Text position: centre" : "Text position: left", "toggleTextAtLeft:",
+                            keywords: "align column center centered middle edge"))
+        for spacing in LineSpacing.allCases {
+            list.append(tagged("Line spacing: \(spacing.title)", "selectLineSpacing:", spacing.rawValue,
+                               keywords: "leading height room"))
         }
         list += [
             command("Text size: larger", "increaseTextSize:", keywords: "bigger zoom"),

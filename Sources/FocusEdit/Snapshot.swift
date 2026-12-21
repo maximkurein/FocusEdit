@@ -59,6 +59,10 @@ enum Snapshot {
             savedGoal = Preferences.wordGoal
             split.editor.setWordGoal(goal)
         }
+        // `--toast TEXT`: a notice at the bottom of the editor.
+        if let i = args.firstIndex(of: "--toast"), i + 1 < args.count {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { split.notify(args[i + 1]) }
+        }
         // `--library`: the Library sidebar open for the shot (the saved setting is not changed).
         if args.contains("--library") { split.libraryItem.isCollapsed = false }
         // `--start` (no file): the start screen over the empty document, nothing typed.
@@ -153,6 +157,11 @@ enum Snapshot {
                     var rect = bar.convert(bar.bounds, to: frameView)
                     if frameView.isFlipped { rect.origin.y = frameView.bounds.height - rect.maxY }
                     barRep.draw(in: rect)
+                }
+                if let toast = split.visibleToast, let toastRep = capture(toast, toast.bounds) {
+                    var rect = toast.convert(toast.bounds, to: frameView)
+                    if frameView.isFlipped { rect.origin.y = frameView.bounds.height - rect.maxY }
+                    toastRep.draw(in: rect)
                 }
                 // The Vim coach bar sits in the content area too.
                 let coach = split.editor.vimCoach

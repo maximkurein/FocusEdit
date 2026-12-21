@@ -851,6 +851,10 @@
       var parent = fig.parentElement || document.body;
       var parentLeft = parent.getBoundingClientRect().left + (parseFloat(getComputedStyle(parent).paddingLeft) || 0);
       var left = area.left + Math.max(GUTTER, (area.width - want) / 2);
+      // The text sits at the left edge: a wide figure starts with it, as far as the window lets it.
+      if (parentLeft - area.left < (area.width - col) / 2 - 2) {
+        left = Math.max(area.left + GUTTER, Math.min(parentLeft, area.left + area.width - GUTTER - want));
+      }
       fig.style.width = want + 'px';
       fig.style.marginLeft = (left - parentLeft) + 'px';
     }

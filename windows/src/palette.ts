@@ -6,6 +6,10 @@ export interface Command {
   shortcut?: string;
   /** Extra words that find the command ("dark", "night" for a theme). */
   keywords?: string;
+  /** Offered for this query only ("Go to line 12"): not kept among the recent commands. */
+  oneOff?: boolean;
+  /** Run lately: listed first. */
+  recent?: boolean;
   run: () => void;
 }
 
@@ -48,6 +52,95 @@ export function filterCommands(commands: Command[], query: string): Command[] {
   });
   scored.sort((a, b) => a.score - b.score || a.index - b.index);
   return scored.map((s) => s.command);
+}
+
+// -------------------------------------------------------------- recent commands
+
+export const RECENT_LIMIT = 5;
+const RECENT_KEY = "focusedit.palette.recent.v1";
+
+/** One name for both sides of a switch ("Outline: show" / "Outline: hide"). */
+export function recentKey(title: string): string {
+  return title.replace(/: (turn on|turn off|show|hide|on|off|left|centre)$/, "");
+}
+
+/** The list after running `title`: it goes first, and the oldest falls off. */
+export function rememberCommand(title: string, recent: string[]): string[] {
+  const key = recentKey(title);
+  return [key, ...recent.filter((r) => r !== key)].slice(0, RECENT_LIMIT);
+}
+
+/** The recent commands first (marked), then the rest in their own order. */
+export function recentFirst(commands: Command[], recent: string[]): Command[] {
+  const rest = [...commands];
+  const first: Command[] = [];
+  for (const key of recent) {
+    const i = rest.findIndex((c) => recentKey(c.title) === key);
+    if (i >= 0) first.push({ ...rest.splice(i, 1)[0], recent: true });
+  }
+  return [...first, ...rest];
+}
+
+export function loadRecentCommands(): string[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentCommands(list: string[]): void {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    // Blocked storage: the list just doesn't persist.
+  }
+}
+
+/** The parts of `title` the query matched, as [from, to) in order. A word found only in the keywords marks nothing. */
+export function highlights(query: string, title: string): [number, number][] {
+  const text = title.toLowerCase();
+  // Lowercasing can change the length of rare letters; then the places would not line up.
+  if (text.length !== title.length) return [];
+  const marked = new Set<number>();
+  for (const word of query.toLowerCase().split(/\s+/).filter(Boolean)) {
+    const at = text.indexOf(word);
+    let found: number[] = [];
+    if (at >= 0) found = Array.from(word, (_, i) => at + i);
+    else {
+      let from = 0;
+      for (const ch of word) {
+        const i = text.indexOf(ch, from);
+        if (i < 0) {
+          found = [];
+          break;
+        }
+        found.push(i);
+        from = i + 1;
+      }
+    }
+    for (const i of found) marked.add(i);
+  }
+  const ranges: [number, number][] = [];
+  for (const i of [...marked].sort((a, b) => a - b)) {
+    const last = ranges[ranges.length - 1];
+    if (last && last[1] === i) last[1] = i + 1;
+    else ranges.push([i, i + 1]);
+  }
+  return ranges;
+}
+
+/** The title with what was typed in bold. */
+function titleElement(title: string, query: string): HTMLElement {
+  const span = document.createElement("span");
+  let at = 0;
+  for (const [from, to] of highlights(query, title)) {
+    span.append(title.slice(at, from), Object.assign(document.createElement("b"), { textContent: title.slice(from, to) }));
+    at = to;
+  }
+  span.append(title.slice(at));
+  return span;
 }
 
 /** The overlay: an input and the list under it. */
@@ -109,8 +202,8 @@ export class Palette {
     this.shown.forEach((command, i) => {
       const item = document.createElement("li");
       item.className = "palette-item" + (i === this.selected ? " selected" : "");
-      const title = document.createElement("span");
-      title.textContent = command.title;
+      const title = titleElement(command.title, this.input.value);
+      if (command.recent) title.append(Object.assign(document.createElement("span"), { className: "palette-recent", textContent: "recent" }));
       item.append(title);
       if (command.shortcut) {
         const key = document.createElement("span");
@@ -136,6 +229,7 @@ export class Palette {
   private run(i: number): void {
     const command = this.shown[i];
     if (!command) return;
+    if (!command.oneOff) saveRecentCommands(rememberCommand(command.title, loadRecentCommands()));
     this.close();
     command.run();
   }

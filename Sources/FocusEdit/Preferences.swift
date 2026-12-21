@@ -21,6 +21,28 @@ enum FontKind: Int, CaseIterable {
     }
 }
 
+/// Room between the editor's lines (display-only). Windows: `lineHeight` in `settings.ts`.
+enum LineSpacing: Int, CaseIterable {
+    case compact, normal, relaxed
+
+    var title: String {
+        switch self {
+        case .compact: return "Compact"
+        case .normal:  return "Normal"
+        case .relaxed: return "Relaxed"
+        }
+    }
+
+    /// Added under each line, for text of `size` points. Compact is the font's own line height.
+    func extra(forFontSize size: CGFloat) -> CGFloat {
+        switch self {
+        case .compact: return 0
+        case .normal:  return (size * 0.3).rounded()
+        case .relaxed: return (size * 0.6).rounded()
+        }
+    }
+}
+
 /// Thin typed wrapper over UserDefaults so the chosen theme, size, sound,
 /// highlighting mode and font survive relaunches.
 enum Preferences {
@@ -46,6 +68,9 @@ enum Preferences {
         static let focusMode = "focus.mode"
         static let fontKind = "font.kind"
         static let fontSize = "font.size"
+        static let textAtLeft = "text.atLeft"
+        static let lineSpacing = "line.spacing"
+        static let paletteRecent = "palette.recent"
         static let libraryPath = "library.path"
         static let showLibrary = "show.library"
         static let showOutline = "show.outline"
@@ -164,6 +189,23 @@ enum Preferences {
             return CGFloat(min(max(v, 10), 40))
         }
         set { d.set(Double(newValue), forKey: Key.fontSize) }
+    }
+
+    static var lineSpacing: LineSpacing {
+        get { d.object(forKey: Key.lineSpacing) == nil ? .normal : LineSpacing(rawValue: d.integer(forKey: Key.lineSpacing)) ?? .normal }
+        set { d.set(newValue.rawValue, forKey: Key.lineSpacing) }
+    }
+
+    /// The writing column (and the Preview page) at the left edge instead of the middle.
+    static var textAtLeft: Bool {
+        get { d.bool(forKey: Key.textAtLeft) }
+        set { d.set(newValue, forKey: Key.textAtLeft) }
+    }
+
+    /// Commands run from the palette, the last one first (`PaletteSearch.recentKey`).
+    static var paletteRecent: [String] {
+        get { d.stringArray(forKey: Key.paletteRecent) ?? [] }
+        set { d.set(newValue, forKey: Key.paletteRecent) }
     }
 
     /// Resolve the stored theme name to one of the presets.

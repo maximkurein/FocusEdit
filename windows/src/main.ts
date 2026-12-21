@@ -17,7 +17,7 @@ import { BoardLayer, boardName } from "./board";
 import { colorsOf } from "./diagrams";
 import { closeMenu, type MenuItem, showMenu } from "./menu";
 import { fileContents, fileName, freeName, isoDate, joinPath, startingText } from "./newfile";
-import { type Command, filterCommands, Palette } from "./palette";
+import { type Command, filterCommands, loadRecentCommands, Palette, recentFirst } from "./palette";
 import { extractHeadings, OutlinePanel } from "./outline";
 import { describeLost } from "./rtf";
 import { type Appearance, clampShare, DEFAULT_SHARE, loadAppearance, saveAppearance } from "./appearance";
@@ -32,6 +32,8 @@ import {
   fontStack,
   fonts,
   focusModes,
+  lineHeight,
+  lineSpacings,
   loadSettings,
   next,
   saveSettings,
@@ -111,6 +113,8 @@ function applyAppearance(): void {
   root.setProperty("--editor-font", fontStack[settings.font]);
   root.setProperty("--mono-font", fontStack.monospace);
   root.setProperty("--font-size", `${settings.fontSize}px`);
+  root.setProperty("--line-height", String(lineHeight[settings.lineSpacing]));
+  document.body.classList.toggle("text-left", settings.textAtLeft);
 
   const focusLabel = { off: "Off", sentence: "Sentence", paragraph: "Paragraph" }[settings.focusMode];
   $("focus-label").textContent = focusLabel;
@@ -157,7 +161,7 @@ function updateStart(): void {
     button.addEventListener("click", run);
     return button;
   };
-  panel.append(title, hint, action("New file…", `${mod}Shift+N`, () => void newFile(), true), action("Open…", `${mod}O`, () => void openDocument()));
+  panel.append(title, hint, action("New file…", `${mod}Shift+N`, () => void newFile(), true), action("Open…", `${mod}O`, () => void openDocument()), action("All commands…", `${mod}Shift+P`, openPalette));
   const recent = platform.isTauri ? loadRecent().slice(0, 5) : [];
   if (recent.length > 0) {
     panel.append(Object.assign(document.createElement("div"), { className: "start-recent", textContent: "Recent" }));
@@ -914,6 +918,12 @@ function allCommands(): Command[] {
     })),
     ...sizes.map((size): Command => ({ title: `Column width: ${size}`, run: () => changeSettings(() => (settings.size = size)) })),
     ...fonts.map((font): Command => ({ title: `Font: ${font[0].toUpperCase()}${font.slice(1)}`, run: () => changeSettings(() => (settings.font = font)) })),
+    { title: settings.textAtLeft ? "Text position: centre" : "Text position: left", keywords: "align column center centered middle edge", run: () => changeSettings(() => (settings.textAtLeft = !settings.textAtLeft)) },
+    ...lineSpacings.map((spacing): Command => ({
+      title: `Line spacing: ${spacing[0].toUpperCase()}${spacing.slice(1)}`,
+      keywords: "leading height room",
+      run: () => changeSettings(() => (settings.lineSpacing = spacing)),
+    })),
     { title: "Text size: larger", shortcut: key("+"), run: () => setFontSize(2) },
     { title: "Text size: smaller", shortcut: key("−"), run: () => setFontSize(-2) },
     { title: "Full screen", shortcut: platform.isMac ? "⌃⌘F" : "F11", run: () => void platform.toggleFullscreen() },
@@ -943,12 +953,12 @@ function allCommands(): Command[] {
 
 /** What the palette lists for what has been typed; a number also offers a word goal and a line. */
 function paletteCommands(query: string): Command[] {
-  const list = filterCommands(allCommands(), query);
+  const list = query.trim() === "" ? recentFirst(allCommands(), loadRecentCommands()) : filterCommands(allCommands(), query);
   const number = /^\d+$/.test(query.trim()) ? parseInt(query.trim(), 10) : null;
   if (number !== null && number > 0) {
     list.unshift(
-      { title: `Word goal: ${number} words`, run: () => setGoal(number) },
-      { title: `Go to line ${number}`, run: () => editor.goToLine(number) },
+      { title: `Word goal: ${number} words`, oneOff: true, run: () => setGoal(number) },
+      { title: `Go to line ${number}`, oneOff: true, run: () => editor.goToLine(number) },
     );
   }
   return list;

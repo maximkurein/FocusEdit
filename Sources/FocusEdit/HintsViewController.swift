@@ -63,6 +63,7 @@ final class HintsViewController: NSViewController {
                 ("⌘T", "Typewriter: keep the caret line centred (starts off)"),
                 ("⌘U", "Typewriter sounds"),
                 ("⌘+  ⌘−  ⌘0", "Text size, also ⌘-scroll; the preview follows"),
+                ("⌃⌘L", "Text at the left edge or centred · View ▸ Line Spacing"),
                 ("⌃⌘F", "Full screen — toolbar and menu hide"),
             ]),
         ]

@@ -36,11 +36,13 @@ enum MarkdownToHTML {
     /// `fontSize` is the editor's text size in the preview, so zoom scales both.
     /// `fitted` fills the pane (Split, same margins as the editor). Otherwise the page
     /// keeps a centred reading measure, for Preview and for export.
+    /// `atLeft` puts that page at the left edge (the live preview only).
     /// `colors` paints the live preview; export and print pass nil and stay black on white.
     /// `body` replaces the rendered Markdown: export passes the page with its
     /// diagrams already drawn as pictures (`DiagramPage`).
     static func document(_ markdown: String, dark: Bool, fontSize: Double = 16,
-                         fitted: Bool = false, colors: PageColors? = nil, body: String? = nil) -> String {
+                         fitted: Bool = false, atLeft: Bool = false,
+                         colors: PageColors? = nil, body: String? = nil) -> String {
         let page = colors ?? PageColors.plain(dark: dark)
         let fg = page.foreground
         let bg = page.background
@@ -48,7 +50,7 @@ enum MarkdownToHTML {
         let accent = page.accent
         let measure = fitted
             ? "max-width: none; margin: 28px 36px 72px; padding: 0;"
-            : "max-width: 45em; margin: 40px auto; padding: 0 24px;"
+            : "max-width: 45em; margin: 40px auto 40px \(atLeft ? "24px" : "auto"); padding: 0 24px;"
         return """
         <!doctype html><html><head><meta charset="utf-8">
         <style>

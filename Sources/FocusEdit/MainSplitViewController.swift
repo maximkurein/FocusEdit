@@ -98,6 +98,11 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
             guard let self else { return }
             self.preview.fontSize = Double(self.editor.fontSize)
         }
+        editor.onTextPositionChanged = { [weak self] in
+            guard let self else { return }
+            self.preview.atLeft = self.editor.textAtLeft
+        }
+        editor.onNotice = { [weak self] text in self?.notify(text) }
         startZoomMonitor()
         library.onOpenFile = { url in
             NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, _ in }
@@ -212,6 +217,19 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
     override func toggleSidebar(_ sender: Any?) {
         toggleLibrary(sender)
     }
+
+    // MARK: Notices
+
+    private let toast = Toast()
+
+    /// A few words at the bottom of the pane being used, gone by themselves.
+    func notify(_ text: String) {
+        guard !Snapshot.isActive || CommandLine.arguments.contains("--toast") else { return }
+        toast.show(text, over: viewMode == .preview ? preview.view : editor.view, dark: editor.themeIsDark)
+    }
+
+    /// For snapshots: the notice on screen, if any.
+    var visibleToast: NSView? { toast.superview == nil ? nil : toast }
 
     // MARK: Close file
 
@@ -684,19 +702,25 @@ final class MainSplitViewController: NSSplitViewController, NSMenuItemValidation
         panel.beginSheetModal(for: view.window ?? NSApp.keyWindow ?? NSWindow()) { [weak self] resp in
             guard resp == .OK, let url = panel.url, let self else { return }
             // Diagrams are drawn first and saved as pictures (SVG inside the page).
-            DiagramPage.exportDocument(self.editor.previewMarkdown) { html in
-                try? html.data(using: .utf8)?.write(to: url)
+            DiagramPage.exportDocument(self.editor.previewMarkdown) { [weak self] html in
+                do {
+                    try Data(html.utf8).write(to: url)
+                    self?.notify("Exported \(url.lastPathComponent)")
+                } catch {
+                    NSAlert(error: error).runModal()
+                }
             }
         }
     }
 
     @objc func copyAsHTML(_ sender: Any?) {
         guard editor.documentKind.supportsHTML else { NSSound.beep(); return }
-        DiagramPage.exportDocument(editor.previewMarkdown) { html in
+        DiagramPage.exportDocument(editor.previewMarkdown) { [weak self] html in
             let pb = NSPasteboard.general
             pb.clearContents()
             pb.setString(html, forType: .html)
             pb.setString(html, forType: .string)
+            self?.notify("Copied as HTML")
         }
     }
 

@@ -138,6 +138,11 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
         didSet { if fillsPane != oldValue { applyMeasure() } }
     }
 
+    /// Preview alone: the page at the left edge, as the editor's column.
+    var atLeft = Preferences.textAtLeft {
+        didSet { if atLeft != oldValue { applyMeasure() } }
+    }
+
     private func applyFontSize() {
         webView?.evaluateJavaScript("document.body.style.fontSize = '\(fontSize)px';", completionHandler: nil)
     }
@@ -146,7 +151,7 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
         guard webView != nil else { return }
         let js = fillsPane
             ? "document.body.style.maxWidth='none'; document.body.style.margin='28px 36px 72px'; document.body.style.padding='0';"
-            : "document.body.style.maxWidth='45em'; document.body.style.margin='40px auto'; document.body.style.padding='0 24px';"
+            : "document.body.style.maxWidth='45em'; document.body.style.margin='40px auto 40px \(atLeft ? "24px" : "auto")'; document.body.style.padding='0 24px';"
         webView?.evaluateJavaScript(js, completionHandler: nil)
     }
     private var ready = false
@@ -266,7 +271,7 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
             loadedColors = colors
             ready = false
             makeWebView().loadHTMLString(
-                MarkdownToHTML.document(markdown, dark: colors.schemeDark, fontSize: fontSize, fitted: fillsPane, colors: colors),
+                MarkdownToHTML.document(markdown, dark: colors.schemeDark, fontSize: fontSize, fitted: fillsPane, atLeft: atLeft, colors: colors),
                 baseURL: nil)
         } else if ready {
             inject(markdown)
@@ -286,7 +291,7 @@ final class PreviewViewController: NSViewController, WKNavigationDelegate {
             self.loadedKey = nil
             self.makeWebView().loadHTMLString(
                 MarkdownToHTML.document(markdown, dark: self.loadedColors.schemeDark, fontSize: self.fontSize,
-                                        fitted: self.fillsPane, colors: self.loadedColors),
+                                        fitted: self.fillsPane, atLeft: self.atLeft, colors: self.loadedColors),
                 baseURL: nil)
         }
     }

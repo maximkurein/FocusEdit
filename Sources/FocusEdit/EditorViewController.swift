@@ -12,6 +12,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
     private(set) var theme: Theme = Preferences.resolvedTheme()
     private(set) var fontKind: FontKind = Preferences.fontKind
     private(set) var fontSize: CGFloat = Preferences.fontSize
+    private(set) var textAtLeft = Preferences.textAtLeft
+    private(set) var lineSpacing: LineSpacing = Preferences.lineSpacing
     private(set) var documentKind: DocumentKind = .plain
 
     private let scrollView = NSScrollView()
@@ -52,6 +54,10 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
     var onThemeChanged: (() -> Void)?
     /// Called after the text size changes (the preview zooms with the editor).
     var onFontSizeChanged: (() -> Void)?
+    /// Called when the text moves between the middle and the left edge (the preview follows).
+    var onTextPositionChanged: (() -> Void)?
+    /// A setting changed or something was done: say so briefly over the window (`Toast`).
+    var onNotice: ((String) -> Void)?
 
     var plainText: String { textView.string }
     /// The text the preview shows (a diagram file becomes one ```mermaid block).
@@ -88,6 +94,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.font = fontKind.font(ofSize: fontSize)
         textView.editorFont = fontKind.font(ofSize: fontSize)
+        textView.extraLineSpacing = lineSpacing.extra(forFontSize: fontSize)
         textView.focusMode = Preferences.focusMode
         textView.delegate = self
         sounds.enabled = Preferences.soundsEnabled
@@ -138,6 +145,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
             startView.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor, constant: -20),
         ])
         startView.onNewFile = { NSApp.sendAction(#selector(AppDelegate.newFileWizard(_:)), to: nil, from: nil) }
+        startView.onCommands = { NSApp.sendAction(#selector(MainSplitViewController.showCommandPalette(_:)), to: nil, from: nil) }
         startView.onOpen = { NSDocumentController.shared.openDocument(nil) }
         startView.onOpenRecent = { url in
             NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
@@ -350,7 +358,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
         } else {
             // A narrow pane (the preview beside it, a small window) narrows the column too.
             width = max(120, min(columnWidth, available.width - 48))
-            side = max(24, (available.width - width) / 2)
+            side = ReadingLayout.columnInset(available: available.width, width: width, atLeft: textAtLeft)
         }
         // The page runs under the toolbar. That band is not part of the writing area,
         // so a half-window pad measured from the whole window shoved the line downward.
@@ -500,7 +508,10 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
         if textView.typewriterScrollingEnabled {
             textView.scrollLine(containing: textView.selectedRange().location, toHeight: textView.typewriterAnchor)
         }
+        notice("Typewriter scrolling", textView.typewriterScrollingEnabled)
     }
+
+    private func notice(_ name: String, _ on: Bool) { onNotice?("\(name): \(on ? "on" : "off")") }
 
     @objc func selectFocusMode(_ sender: NSMenuItem) {
         guard let mode = FocusTextView.FocusMode(rawValue: sender.tag) else { return }
@@ -516,16 +527,19 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
         textView.focusMode = mode
         Preferences.focusMode = mode
         textView.refreshFocusEffects()
+        onNotice?("Focus: \(mode.title)")
     }
 
     @objc func toggleTypewriterSounds(_ sender: Any?) {
         sounds.enabled.toggle()
         Preferences.soundsEnabled = sounds.enabled
+        notice("Typewriter sounds", sounds.enabled)
     }
 
     @objc func toggleAutoPairing(_ sender: Any?) {
         textView.autoPairingEnabled.toggle()
         Preferences.autoPairing = textView.autoPairingEnabled
+        notice("Automatic pairing", textView.autoPairingEnabled)
     }
 
     @objc func toggleAutocomplete(_ sender: Any?) {
@@ -533,6 +547,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
         Preferences.autocomplete = textView.autocompleteEnabled
         if !textView.autocompleteEnabled { textView.clearGhost() }
         syncSystemPredictions()
+        notice("Suggest completions", textView.autocompleteEnabled)
     }
 
     @objc func selectTheme(_ sender: NSMenuItem) {
@@ -591,6 +606,27 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
         fontKind = kind
         Preferences.fontKind = kind
         applyFont()
+        onNotice?("Font: \(kind.title)")
+    }
+
+    /// View ▸ Align Text Left (⌃⌘L): the column at the left edge, or centred.
+    @objc func toggleTextAtLeft(_ sender: Any?) {
+        textAtLeft.toggle()
+        Preferences.textAtLeft = textAtLeft
+        layoutWritingColumn()
+        textView.refreshFocusEffects()
+        textView.needsDisplay = true
+        onTextPositionChanged?()
+        onNotice?("Text: \(textAtLeft ? "at the left" : "centred")")
+    }
+
+    /// View ▸ Line Spacing: Compact · Normal · Relaxed.
+    @objc func selectLineSpacing(_ sender: NSMenuItem) {
+        guard let spacing = LineSpacing(rawValue: sender.tag) else { return }
+        lineSpacing = spacing
+        Preferences.lineSpacing = spacing
+        applyFont()
+        onNotice?("Line spacing: \(spacing.title)")
     }
 
     /// Zoom, as on Windows: ⌘+ / ⌘− and ⌘-scroll step by 2 points, ⌘0 goes back to the default.
@@ -609,11 +645,13 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
         Preferences.fontSize = fontSize
         applyFont()
         onFontSizeChanged?()
+        onNotice?("Text size: \(Int(size))")
     }
 
     private func applyFont() {
         let font = fontKind.font(ofSize: fontSize)
         textView.editorFont = font
+        textView.extraLineSpacing = lineSpacing.extra(forFontSize: fontSize)
         textView.font = font
         textView.typingAttributes[.font] = font
         layoutWritingColumn()
@@ -626,6 +664,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
         Preferences.liveMarkdown.toggle()
         textView.liveMarkdownEnabled = documentKind == .markdown && Preferences.liveMarkdown
         textView.refreshFocusEffects()
+        onNotice?(Preferences.liveMarkdown ? "Markup hidden away from the cursor" : "Markup always shown")
     }
 
     @objc func toggleStatistics(_ sender: Any?) {
@@ -665,6 +704,10 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
             item.state = (CGFloat(item.tag) == editorSize.rawValue) ? .on : .off
         case #selector(selectFontKind(_:)):
             item.state = (item.tag == fontKind.rawValue) ? .on : .off
+        case #selector(toggleTextAtLeft(_:)):
+            item.state = textAtLeft ? .on : .off
+        case #selector(selectLineSpacing(_:)):
+            item.state = (item.tag == lineSpacing.rawValue) ? .on : .off
         case #selector(toggleVimMode(_:)):
             item.state = vimEnabled ? .on : .off
         case #selector(toggleLiveMarkdown(_:)):
@@ -689,6 +732,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate,
                                  on: sounds.enabled)
         case #selector(toggleVimMode(_:)):
             ToolbarSymbol.update(item, "text:Vim", on: vimEnabled)
+        case #selector(toggleTextAtLeft(_:)):
+            ToolbarSymbol.update(item, "align.horizontal.left", on: textAtLeft)
         case #selector(cycleFontKind(_:)):
             item.toolTip = "Font: \(fontKind.title) — click to change, arrow for the list"
         case #selector(cycleFocusMode(_:)):

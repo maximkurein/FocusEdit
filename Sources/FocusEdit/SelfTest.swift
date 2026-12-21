@@ -355,6 +355,23 @@ enum SelfTest {
         check("split opens at a reading width", "\(Int(ReadingLayout.contentWidth(sidebars: 0, screenWidth: 1800, current: 1600)))", "1120")
         check("split stays on a small screen", "\(Int(ReadingLayout.contentWidth(sidebars: 0, screenWidth: 1000, current: 1180)))", "984")
         check("a wide window is narrowed", "\(Int(ReadingLayout.contentWidth(sidebars: 200, screenWidth: 2200, current: 1800)))", "1320")
+        check("a centred column", "\(Int(ReadingLayout.columnInset(available: 1180, width: 650, atLeft: false)))", "265")
+        check("a column at the left", "\(Int(ReadingLayout.columnInset(available: 1180, width: 650, atLeft: true)))", "48")
+        check("at the left in a narrow pane", "\(Int(ReadingLayout.columnInset(available: 400, width: 352, atLeft: true)))", "24")
+        check("the page is centred", MarkdownToHTML.document("a", dark: false).contains("margin: 40px auto 40px auto") ? "yes" : "no", "yes")
+        check("the page at the left", MarkdownToHTML.document("a", dark: false, atLeft: true).contains("margin: 40px auto 40px 24px") ? "yes" : "no", "yes")
+        check("compact adds no room", "\(Int(LineSpacing.compact.extra(forFontSize: 16)))", "0")
+        check("normal line spacing", "\(Int(LineSpacing.normal.extra(forFontSize: 16)))", "5")
+        check("relaxed line spacing", "\(Int(LineSpacing.relaxed.extra(forFontSize: 16)))", "10")
+        func lineStep(_ extra: CGFloat) -> CGFloat {
+            let editor = EditorViewController()
+            editor.loadContent("one\ntwo", fileExtension: "txt")
+            editor.textView.extraLineSpacing = extra
+            guard let lm = editor.textView.layoutManager, let tc = editor.textView.textContainer else { return 0 }
+            lm.ensureLayout(for: tc)
+            return lm.lineFragmentRect(forGlyphAt: 4, effectiveRange: nil).minY
+        }
+        check("spacing moves the next line", "\(Int((lineStep(9) - lineStep(0)).rounded()))", "9")
         check("even split", "\(Int(ReadingLayout.editorWidth(available: 1440, share: 0.5)))", "720")
         check("a saved wider editor", "\(Int(ReadingLayout.editorWidth(available: 1400, share: 0.62)))", "868")
         if let scratch = UserDefaults(suiteName: "focusedit.selftest.appearance") {
@@ -413,6 +430,26 @@ enum SelfTest {
         check("shortcut text", PaletteSearch.format("p", [.command, .shift]), "⇧⌘P")
         check("upper-case key means shift", PaletteSearch.format("N", [.command]), "⇧⌘N")
         check("option key", PaletteSearch.format("p", [.command, .option]), "⌥⌘P")
+
+        // Recent commands and marked letters
+        func marks(_ q: String, _ title: String) -> String {
+            PaletteSearch.highlights(q, title).map { (title as NSString).substring(with: $0) }.joined(separator: "|")
+        }
+        check("marks the typed word", marks("dark", "Theme: Dark"), "Dark")
+        check("marks every word", marks("dark theme", "Theme: Dark"), "Theme|Dark")
+        check("marks letters in order", marks("thdk", "Theme: Dark"), "Th|D|k")
+        check("a keyword match marks nothing", marks("night", "Theme: Dark"), "")
+        check("no query marks nothing", marks(" ", "Theme: Dark"), "")
+        check("a switch has one name", PaletteSearch.recentKey("Outline: show"), PaletteSearch.recentKey("Outline: hide"))
+        check("other names stay", PaletteSearch.recentKey("Theme: Dark"), "Theme: Dark")
+        check("last command first, once", PaletteSearch.remember("Save", in: ["Open…", "Save"]).joined(separator: "|"), "Save|Open…")
+        check("keeps five", String(PaletteSearch.remember("f", in: ["a", "b", "c", "d", "e"]).count), "5")
+        let withRecent = PaletteSearch.recentFirst(all, ["Theme: Sepia", "gone", "Save"])
+        check("recent first, then the rest", withRecent.prefix(3).map(\.title).joined(separator: "|"), "Theme: Sepia|Save|Save As…")
+        check("nothing listed twice", String(withRecent.count), String(all.count))
+        check("recent ones are marked", String(withRecent.filter(\.recent).count), "2")
+        check("home folder is ~", StartView.folder(of: URL(fileURLWithPath: "/Users/a/Notes/x.md"), home: "/Users/a"), "~/Notes")
+        check("another user's folder stays", StartView.folder(of: URL(fileURLWithPath: "/Users/ab/x.md"), home: "/Users/a"), "/Users/ab")
 
         let editor = EditorViewController()
         editor.loadContent("one\ntwo\nthree", fileExtension: "md")
